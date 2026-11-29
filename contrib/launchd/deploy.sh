@@ -18,6 +18,9 @@ cargo build --release
 mkdir -p "$TARGET"
 # Copied under another name first: the running program keeps its file until it is replaced.
 cp target/release/portier "$TARGET/portier.new"
+# Signed again, ad hoc: macOS killed the copied binary at launch with only the linker's
+# signature on it (OS_REASON_CODESIGNING).
+codesign --force --sign - "$TARGET/portier.new"
 mv "$TARGET/portier.new" "$TARGET/portier"
 
 launchctl kickstart -k "gui/$(id -u)/$LABEL"
