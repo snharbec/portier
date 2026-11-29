@@ -11,6 +11,13 @@ Screener until you put them in one of three places:
 their newest mail is older than a number of weeks you choose. Unseen, Important and delayed
 conversations and the other lists are left alone. It is checked hourly.
 
+**Forwarding** (Settings, off by default) passes each mail that arrives in Home on to one address
+you choose, once, as a forward from the account that received it: the original is quoted with its
+attachments, and answering the forward writes to the original sender. Only mail arriving after it
+is turned on is forwarded, including mail of a sender let into Home from the Screener later;
+mail from your own addresses and from the address forwarded to is not, so the same mail cannot
+go round. The address is not part of the settings file.
+
 **Trash** lists what you deleted: the newest 500 mails of the account's Trash folder. Mail in the
 Trash is left out of the other lists and of search. "Move back to Home", on an opened
 mail or for mails selected in the Trash list, brings it back: received mail to the inbox, your own to Sent.

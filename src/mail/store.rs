@@ -265,6 +265,10 @@ pub async fn store_message(
         // New mail to read: worth a summary, if summaries are on.
         state.summarize.notify_one();
     }
+    if !is_outgoing {
+        // Perhaps Home mail to pass on, if forwarding is on.
+        state.forward.notify_one();
+    }
 
     Ok(Some(Stored {
         junk_sender: !is_outgoing && category.as_deref() == Some("junk"),

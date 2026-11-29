@@ -30,6 +30,8 @@ export const app = $state({
 	swipe: { left: ['trash'], right: ['read'] } as { left: SwipeAction[]; right: SwipeAction[] },
 	/** Weeks after which read Home conversations are archived automatically; 0 is off. */
 	autoArchiveWeeks: 0,
+	/** Where Home mail is forwarded as it arrives; empty is off. */
+	forwardHomeTo: '',
 	/** The split view the reader chose: the opened mail beside the mail list, or below it. */
 	split: 'off' as 'off' | 'beside' | 'below',
 	/** Split view is chosen and possible right now (on a mail list). */
@@ -95,9 +97,11 @@ export async function refreshSettings() {
 		swipe_left: SwipeAction[];
 		swipe_right: SwipeAction[];
 		auto_archive_weeks: number;
+		forward_home_to: string;
 	}>('/settings');
 	app.swipe = { left: settings.swipe_left, right: settings.swipe_right };
 	app.autoArchiveWeeks = settings.auto_archive_weeks;
+	app.forwardHomeTo = settings.forward_home_to;
 }
 
 /**

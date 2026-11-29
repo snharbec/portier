@@ -51,23 +51,23 @@ pub struct DraftAttachment {
 }
 
 #[derive(sqlx::FromRow)]
-struct Source {
+pub(crate) struct Source {
     id: i64,
     account_id: i64,
     message_id: String,
     refs: String,
-    from_name: String,
-    from_addr: String,
+    pub(crate) from_name: String,
+    pub(crate) from_addr: String,
     to_addrs: String,
     cc_addrs: String,
-    subject: String,
+    pub(crate) subject: String,
     date: i64,
     is_outgoing: bool,
     body_text: String,
     body_html: String,
 }
 
-async fn load_source(state: &AppState, user_id: i64, id: i64) -> ApiResult<Option<Source>> {
+pub(crate) async fn load_source(state: &AppState, user_id: i64, id: i64) -> ApiResult<Option<Source>> {
     Ok(sqlx::query_as(
         "SELECT id, account_id, message_id, refs, from_name, from_addr, to_addrs, cc_addrs, subject, date,
                 is_outgoing, body_text, body_html
@@ -101,7 +101,7 @@ fn format_date(timestamp: i64) -> String {
         .unwrap_or_default()
 }
 
-fn with_prefix(prefix: &str, subject: &str) -> String {
+pub(crate) fn with_prefix(prefix: &str, subject: &str) -> String {
     if subject.to_lowercase().starts_with(&prefix.to_lowercase()) {
         subject.to_string()
     } else {
@@ -114,7 +114,7 @@ fn join(addrs: &[Addr]) -> String {
 }
 
 /// The original message as it is appended below a reply or forward.
-fn quoted_html(kind: &str, source: &Source) -> String {
+pub(crate) fn quoted_html(kind: &str, source: &Source) -> String {
     let body = if source.body_html.is_empty() {
         format!(
             "<pre style=\"white-space:pre-wrap;font:inherit\">{}</pre>",
@@ -142,6 +142,28 @@ fn quoted_html(kind: &str, source: &Source) -> String {
             format_date(source.date),
         )
     }
+}
+
+/// The attachments of a stored mail, ready to go out again with a forward. None when its raw
+/// message cannot be read.
+pub(crate) async fn attachments_of(state: &AppState, source: &Source) -> Vec<OutgoingAttachment> {
+    let Ok(raw) = tokio::fs::read(state.raw_path(source.account_id, source.id)).await else {
+        return Vec::new();
+    };
+    let Some(message) = MessageParser::default().parse(&raw) else {
+        return Vec::new();
+    };
+    message
+        .attachments()
+        .map(|part| OutgoingAttachment {
+            filename: part.attachment_name().unwrap_or("attachment").to_string(),
+            mime: part
+                .content_type()
+                .map(|ct| format!("{}/{}", ct.ctype(), ct.subtype().unwrap_or("octet-stream")))
+                .unwrap_or_else(|| "application/octet-stream".into()),
+            data: part.contents().to_vec(),
+        })
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -443,21 +465,8 @@ pub async fn send(State(state): State<AppState>, user: CurrentUser, Path(id): Pa
             references = source.refs.split_whitespace().map(str::to_string).collect();
             references.push(source.message_id.clone());
             in_reply_to = Some(source.message_id.clone());
-        } else if draft.forward_attachments
-            && let Ok(raw) = tokio::fs::read(state.raw_path(source.account_id, source.id)).await
-            && let Some(message) = MessageParser::default().parse(&raw)
-        {
-            for part in message.attachments() {
-                let mime = part
-                    .content_type()
-                    .map(|ct| format!("{}/{}", ct.ctype(), ct.subtype().unwrap_or("octet-stream")))
-                    .unwrap_or_else(|| "application/octet-stream".into());
-                attachments.push(OutgoingAttachment {
-                    filename: part.attachment_name().unwrap_or("attachment").to_string(),
-                    mime,
-                    data: part.contents().to_vec(),
-                });
-            }
+        } else if draft.forward_attachments {
+            attachments = attachments_of(&state, source).await;
         }
     }
     for att in draft_attachments(&state, id).await? {
@@ -473,6 +482,7 @@ pub async fn send(State(state): State<AppState>, user: CurrentUser, Path(id): Pa
         to,
         cc,
         bcc,
+        reply_to: None,
         subject: draft.subject.clone(),
         html,
         in_reply_to,

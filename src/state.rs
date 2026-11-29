@@ -31,6 +31,8 @@ pub struct Inner {
     pub avatar_slots: Semaphore,
     /// Wakes the task that summarizes new mail.
     pub summarize: Notify,
+    /// Wakes the task that forwards Home mail.
+    pub forward: Notify,
     /// Actions that can still be undone, by their token.
     pub undo: std::sync::Mutex<HashMap<String, crate::undo::Pending>>,
     /// A request token per signed-in session. Changing and expensive requests have to carry it:
@@ -60,6 +62,7 @@ impl AppState {
             convert: Semaphore::new(1),
             avatar_slots: Semaphore::new(6),
             summarize: Notify::new(),
+            forward: Notify::new(),
             undo: std::sync::Mutex::new(HashMap::new()),
             tokens: tokio::sync::Mutex::new(HashMap::new()),
         }))

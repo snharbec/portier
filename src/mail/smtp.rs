@@ -83,6 +83,8 @@ pub struct Outgoing {
     pub to: Vec<Mailbox>,
     pub cc: Vec<Mailbox>,
     pub bcc: Vec<Mailbox>,
+    /// Where answers should go, when that is not the sender.
+    pub reply_to: Option<Mailbox>,
     pub subject: String,
     pub html: String,
     /// Message-IDs without angle brackets.
@@ -105,6 +107,9 @@ pub fn build(out: Outgoing) -> Result<Message> {
     }
     for mailbox in out.bcc {
         builder = builder.bcc(mailbox);
+    }
+    if let Some(mailbox) = out.reply_to {
+        builder = builder.reply_to(mailbox);
     }
     if let Some(parent) = &out.in_reply_to {
         builder = builder.in_reply_to(format!("<{parent}>"));
@@ -150,6 +155,7 @@ mod tests {
             to: parse_recipients("jane@example.com").unwrap(),
             cc: vec![],
             bcc: parse_recipients("hidden@example.com").unwrap(),
+            reply_to: None,
             subject: "Re: Hello".into(),
             html: "<p>Thanks</p>".into(),
             in_reply_to: Some("abc@example.com".into()),

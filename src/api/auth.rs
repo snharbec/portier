@@ -298,8 +298,8 @@ fn swipe_list(stored: &str) -> Vec<&str> {
 }
 
 pub async fn settings(State(state): State<AppState>, user: CurrentUser) -> ApiResult<Json<Value>> {
-    let (left, right, weeks): (String, String, i64) =
-        sqlx::query_as("SELECT swipe_left, swipe_right, auto_archive_weeks FROM users WHERE id = ?")
+    let (left, right, weeks, forward_to): (String, String, i64, String) =
+        sqlx::query_as("SELECT swipe_left, swipe_right, auto_archive_weeks, forward_home_to FROM users WHERE id = ?")
             .bind(user.id)
             .fetch_one(&state.db)
             .await?;
@@ -307,6 +307,7 @@ pub async fn settings(State(state): State<AppState>, user: CurrentUser) -> ApiRe
         "swipe_left": swipe_list(&left),
         "swipe_right": swipe_list(&right),
         "auto_archive_weeks": weeks,
+        "forward_home_to": forward_to,
     })))
 }
 

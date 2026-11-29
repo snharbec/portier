@@ -209,6 +209,7 @@ async fn main() -> Result<()> {
     tokio::spawn(mail::delay::run(state.clone()));
     tokio::spawn(api::autoarchive::run(state.clone()));
     tokio::spawn(mail::summary::run(state.clone()));
+    tokio::spawn(mail::forward::run(state.clone()));
     tokio::spawn(backup::run(state.clone()));
 
     let Some((cert, key)) = state.config.tls.clone() else {

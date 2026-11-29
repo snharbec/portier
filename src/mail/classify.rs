@@ -61,6 +61,10 @@ pub async fn set_category(state: &AppState, user_id: i64, sender_id: i64, catego
             state.wake_sync(account_id).await;
         }
     }
+    if category == Some("important") {
+        // Mail waiting in the Screener that arrived since forwarding was turned on is due now.
+        state.forward.notify_one();
+    }
     state.notify(user_id, "senders");
     Ok(())
 }

@@ -1,5 +1,6 @@
 pub mod classify;
 pub mod delay;
+pub mod forward;
 pub mod imap;
 pub mod parse;
 pub mod preview;

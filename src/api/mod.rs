@@ -3,8 +3,9 @@ mod ai;
 mod auth;
 pub(crate) mod autoarchive;
 mod bulk;
-mod compose;
+pub(crate) mod compose;
 mod files;
+mod forward;
 mod groups;
 mod mail;
 mod pictures;
@@ -35,6 +36,7 @@ pub fn router() -> Router<AppState> {
         .route("/briefing", get(ai::briefing))
         .route("/settings/auto-archive", put(autoarchive::update))
         .route("/settings/auto-archive/preview", get(autoarchive::preview))
+        .route("/settings/forward-home", put(forward::update))
         .route("/users", get(auth::list_users).post(auth::create_user))
         .route("/users/{id}", delete(auth::delete_user))
         .route("/accounts", get(accounts::list).post(accounts::create))
@@ -556,6 +558,7 @@ mod tests {
             to: smtp::parse_recipients("owner@example.org").unwrap(),
             cc: vec![],
             bcc: vec![],
+            reply_to: None,
             subject: "Files".into(),
             html: "<p>see attached</p>".into(),
             in_reply_to: None,
@@ -777,7 +780,8 @@ mod tests {
         let (_, _, defaults) = call(&app, "GET", "/api/settings", Some(&cookie), None).await;
         assert_eq!(
             defaults,
-            json!({ "swipe_left": ["trash"], "swipe_right": ["read"], "auto_archive_weeks": 0 })
+            json!({ "swipe_left": ["trash"], "swipe_right": ["read"], "auto_archive_weeks": 0,
+                "forward_home_to": "" })
         );
 
         // Order and repeats in the request do not matter; an empty list turns a direction off.
@@ -1457,6 +1461,184 @@ mod tests {
             list("&limit=5&offset=2").await,
             ["Old 307", "Old 306", "Old 305", "Old 304", "Old 303"]
         );
+    }
+
+    /// A stand-in for a mail server: takes every mail it is given and keeps its text.
+    async fn fake_smtp() -> (u16, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let mails = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let kept = mails.clone();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let (socket, _) = listener.accept().await.unwrap();
+                let kept = kept.clone();
+                tokio::spawn(async move {
+                    let (read, mut write) = socket.into_split();
+                    let mut lines = BufReader::new(read).lines();
+                    write.write_all(b"220 fake\r\n").await.unwrap();
+                    let mut data: Option<String> = None;
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        if let Some(text) = data.as_mut() {
+                            if line == "." {
+                                kept.lock().unwrap().push(data.take().unwrap());
+                                write.write_all(b"250 ok\r\n").await.unwrap();
+                            } else {
+                                text.push_str(&line);
+                                text.push('\n');
+                            }
+                            continue;
+                        }
+                        let answer: &[u8] = match line.get(..4).unwrap_or("").to_uppercase().as_str() {
+                            "EHLO" => b"250-fake\r\n250 AUTH PLAIN LOGIN\r\n",
+                            "AUTH" => b"235 ok\r\n",
+                            "DATA" => {
+                                data = Some(String::new());
+                                b"354 go on\r\n"
+                            }
+                            "QUIT" => b"221 bye\r\n",
+                            _ => b"250 ok\r\n",
+                        };
+                        write.write_all(answer).await.unwrap();
+                    }
+                });
+            }
+        });
+        (port, mails)
+    }
+
+    #[tokio::test]
+    async fn home_mail_is_forwarded_once_and_only_from_when_it_is_turned_on() {
+        let (app, state) = test_app().await;
+        let admin = json!({ "email": "admin@example.org", "password": "password1" });
+        let (_, cookie, _) = call(&app, "POST", "/api/register", None, Some(admin)).await;
+        let cookie = cookie.unwrap();
+        let (thread, _, sender) = seed_mail(&state, 1).await;
+        let db = &state.db;
+        let (port, mails) = fake_smtp().await;
+        sqlx::query("UPDATE accounts SET smtp_host = '127.0.0.1', smtp_port = ?, password_enc = ?")
+            .bind(port)
+            .bind(crypto::encrypt(&state.config.master_key, "secret").unwrap())
+            .execute(db)
+            .await
+            .unwrap();
+        let round = async || crate::mail::forward::round(&state).await;
+        let set = async |to: &str| {
+            call(
+                &app,
+                "PUT",
+                "/api/settings/forward-home",
+                Some(&cookie),
+                Some(json!({ "to": to })),
+            )
+            .await
+        };
+
+        // Not to an account kept here, and only to one address.
+        let (status, _, _) = set("owner@example.org").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (status, _, _) = set("a@example.net, b@example.net").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        // Off: nothing goes out, whoever sent it.
+        sqlx::query("UPDATE senders SET category = 'important' WHERE id = ?")
+            .bind(sender)
+            .execute(db)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE messages SET date = unixepoch(), from_name = 'Anna'")
+            .execute(db)
+            .await
+            .unwrap();
+        round().await.unwrap();
+        assert!(mails.lock().unwrap().is_empty());
+
+        // On: the Home mail goes out once, with answers going to Anna.
+        let (status, _, saved) = set(" Me <me@example.net> ").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(saved["forward_home_to"], "me@example.net");
+        let (_, _, settings) = call(&app, "GET", "/api/settings", Some(&cookie), None).await;
+        assert_eq!(settings["forward_home_to"], "me@example.net");
+        // Mail that arrived before forwarding was turned on stays where it is.
+        let before = async |key: &str, date: i64, from: &str| {
+            sqlx::query(
+                "INSERT INTO messages (user_id, account_id, folder_id, uid, thread_id, sender_id, message_id,
+                     from_addr, subject, date, body_text)
+                 VALUES (1, 1, 1, NULL, ?, ?, ?, ?, 'More', ?, 'more words')",
+            )
+            .bind(thread)
+            .bind(sender)
+            .bind(key)
+            .bind(from)
+            .bind(date)
+            .execute(db)
+            .await
+            .unwrap();
+        };
+        before("old@example.com", 1, "anna@example.com").await;
+        // Mail from yourself or from the address forwarded to would go round and round.
+        before("self@example.com", crate::state::now() + 5, "owner@example.org").await;
+        before("back@example.com", crate::state::now() + 5, "me@example.net").await;
+        sqlx::query("UPDATE messages SET date = unixepoch() + 5 WHERE message_id = 'm1@example.com'")
+            .execute(db)
+            .await
+            .unwrap();
+        round().await.unwrap();
+        {
+            let sent = mails.lock().unwrap();
+            assert_eq!(sent.len(), 1, "{sent:?}");
+            let mail = &sent[0];
+            assert!(mail.contains("Subject: Fwd: Secret"), "{mail}");
+            assert!(mail.contains("To: me@example.net"), "{mail}");
+            assert!(mail.contains("Reply-To: Anna <anna@example.com>"), "{mail}");
+            assert!(mail.contains("From: owner@example.org"), "{mail}");
+            assert!(mail.contains("confidential words"), "{mail}");
+        }
+        round().await.unwrap();
+        assert_eq!(mails.lock().unwrap().len(), 1, "forwarded once");
+
+        // The same mail stored again under another row is not forwarded again.
+        sqlx::query(
+            "INSERT INTO messages (user_id, account_id, folder_id, uid, thread_id, sender_id, message_id,
+                 from_addr, subject, date, body_text)
+             SELECT user_id, account_id, folder_id, 2, thread_id, sender_id, message_id, from_addr, subject,
+                 date, body_text FROM messages WHERE message_id = 'm1@example.com'",
+        )
+        .execute(db)
+        .await
+        .unwrap();
+        round().await.unwrap();
+        assert_eq!(mails.lock().unwrap().len(), 1, "not again");
+
+        // A mail server that cannot be reached is tried again later.
+        sqlx::query("UPDATE accounts SET smtp_port = 1")
+            .execute(db)
+            .await
+            .unwrap();
+        before("new@example.com", crate::state::now() + 5, "anna@example.com").await;
+        assert!(round().await.is_err());
+        let marked: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM home_forwards WHERE message_key = 'new@example.com'")
+                .fetch_one(db)
+                .await
+                .unwrap();
+        assert_eq!(marked, 0);
+        sqlx::query("UPDATE accounts SET smtp_port = ?")
+            .bind(port)
+            .execute(db)
+            .await
+            .unwrap();
+        round().await.unwrap();
+        assert_eq!(mails.lock().unwrap().len(), 2);
+
+        // Off again.
+        let (status, _, saved) = set("").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(saved["forward_home_to"], "");
+        before("later@example.com", crate::state::now() + 5, "anna@example.com").await;
+        round().await.unwrap();
+        assert_eq!(mails.lock().unwrap().len(), 2);
     }
 
     #[tokio::test]

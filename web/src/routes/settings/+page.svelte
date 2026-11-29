@@ -19,7 +19,7 @@
 		{ id: 'mail', name: 'Mail accounts', hint: 'Where your mail comes from and goes out', sections: ['accounts'] },
 		{ id: 'people', name: 'Senders and groups', hint: 'Who gets in, who you write to', sections: ['senders', 'groups'] },
 		{ id: 'writing', name: 'Writing', hint: 'Templates for mail you write often', sections: ['templates'] },
-		{ id: 'reading', name: 'Reading', hint: 'Sliding, archiving, summaries', sections: ['sliding', 'archive', 'summaries'] },
+		{ id: 'reading', name: 'Reading', hint: 'Sliding, archiving, forwarding, summaries', sections: ['sliding', 'archive', 'forward', 'summaries'] },
 		{ id: 'device', name: 'This device', hint: 'Look, mail kept for offline', sections: ['look', 'device'] },
 		{ id: 'backup', name: 'Backup and export', hint: 'Settings and mail as files', sections: ['portable'] },
 		{
@@ -631,6 +631,40 @@
 		}
 	}
 
+	// ---- Forwarding Home mail ----
+	let forwardOn = $state(!!app.forwardHomeTo);
+	let forwardTo = $state(app.forwardHomeTo);
+	let forwardError = $state('');
+	let forwardNote = $state('');
+	let forwardBusy = $state(false);
+	const forwardChanged = $derived((forwardOn ? forwardTo.trim() : '') !== app.forwardHomeTo);
+
+	// The saved setting arrives a moment after the page; show it once it is there.
+	$effect(() => {
+		const saved = app.forwardHomeTo;
+		forwardOn = !!saved;
+		if (saved) forwardTo = saved;
+	});
+
+	async function saveForward(event: SubmitEvent) {
+		event.preventDefault();
+		forwardBusy = true;
+		forwardError = forwardNote = '';
+		try {
+			const result = await api.put<{ forward_home_to: string }>('/settings/forward-home', {
+				to: forwardOn ? forwardTo : ''
+			});
+			app.forwardHomeTo = result.forward_home_to;
+			forwardNote = result.forward_home_to
+				? `Saved. Mail arriving in Home from now on is forwarded to ${result.forward_home_to}.`
+				: 'Forwarding is off';
+		} catch (e) {
+			forwardError = (e as Error).message;
+		} finally {
+			forwardBusy = false;
+		}
+	}
+
 	// ---- Users (admin) ----
 	let users = $state<User[]>([]);
 	let newUser = $state({ email: '', password: '' });
@@ -1031,6 +1065,37 @@
 	{/if}
 	{#if archiveError}<p class="error" role="alert">{archiveError}</p>{/if}
 	{#if archiveNote}<p class="ok" role="status">{archiveNote}</p>{/if}
+</section>
+
+<section id="forward" hidden={!shown('forward')}>
+	{#if searching}<p class="from">{aspectOf('forward')?.name}</p>{/if}
+	<h2>Forwarding</h2>
+	<p class="muted">
+		Mail that arrives in Home is forwarded to another address, each mail once, from the account
+		that received it. Answering the forward writes to the original sender. Only mail arriving
+		after you turn this on is forwarded; the Screener, Nice to know and Junk are not.
+	</p>
+	<form class="auto" onsubmit={saveForward}>
+		<label class="check">
+			<input type="checkbox" bind:checked={forwardOn} />
+			Forward Home mail
+		</label>
+		<label class="age">
+			to
+			<input
+				class="address"
+				type="email"
+				bind:value={forwardTo}
+				disabled={!forwardOn}
+				required={forwardOn}
+				placeholder="name@example.com"
+				aria-label="Address to forward to"
+			/>
+		</label>
+		<button class="btn" disabled={forwardBusy || !forwardChanged}>Save</button>
+	</form>
+	{#if forwardError}<p class="error" role="alert">{forwardError}</p>{/if}
+	{#if forwardNote}<p class="ok" role="status">{forwardNote}</p>{/if}
 </section>
 
 <section id="groups" hidden={!shown('groups')}>
@@ -1858,6 +1923,9 @@
 		border: 1px solid var(--line);
 		border-radius: 9px;
 		background: var(--surface);
+	}
+	.age input.address {
+		width: min(18rem, 60vw);
 	}
 	.due {
 		font-weight: 600;
