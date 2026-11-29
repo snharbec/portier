@@ -123,6 +123,8 @@ export interface Message {
 	is_outgoing: boolean;
 	body_text: string;
 	body_html: string;
+	/** Forwarded to the address in the settings, by hand or as it arrived in Home. */
+	forwarded: boolean;
 	attachments: Attachment[];
 	/** What the local model said about this conversation, when it has something to say: the
 	 *  answer about its newest mail that has one. Absent while summaries are off. */

@@ -163,6 +163,8 @@ function connectEvents() {
 	events.onmessage = (event) => {
 		if (event.data === 'send_failed') {
 			notify('A mail could not be sent. It is back in Drafts, with the reason.');
+		} else if (event.data === 'forward_failed') {
+			notify('A mail could not be forwarded: the mail server did not take it.');
 		}
 		// A sync batch sends many events; fold them into one reload.
 		clearTimeout(refreshTimer);
@@ -195,6 +197,16 @@ export const categoryNames: Record<Category, string> = {
 };
 
 /** Starts a draft and returns the composer path for it. */
+/** Forwards one mail to the address saved under Settings, Forwarding; it can be undone briefly. */
+export async function forwardToSaved(messageId: number) {
+	try {
+		const { to, undo } = await api.post<{ to: string; undo: string }>(`/messages/${messageId}/forward-home`);
+		notify(`Forwarded to ${to}`, undo);
+	} catch (e) {
+		notify((e as Error).message);
+	}
+}
+
 export async function startDraft(kind: string, sourceMessage?: number, to?: string): Promise<string> {
 	const { id } = await api.post<{ id: number }>('/drafts', { kind, source_message: sourceMessage, to: to ?? '' });
 	rememberDraftReturn(id);

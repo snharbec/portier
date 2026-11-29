@@ -1074,6 +1074,7 @@
 		Mail that arrives in Home is forwarded to another address, each mail once, from the account
 		that received it. Answering the forward writes to the original sender. Only mail arriving
 		after you turn this on is forwarded; the Screener, Nice to know and Junk are not.
+		Any other mail goes to the same address with "Forward to" on the mail, or Shift F.
 	</p>
 	<form class="auto" onsubmit={saveForward}>
 		<label class="check">

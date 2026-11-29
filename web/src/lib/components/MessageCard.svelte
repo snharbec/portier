@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { withToken, type FileEntry, type Message } from '#lib/api.ts';
-	import { app, startDraft } from '#lib/app.svelte.ts';
+	import { app, forwardToSaved, startDraft } from '#lib/app.svelte.ts';
 	import { copyText } from '#lib/clipboard.ts';
 	import { displayName, fileSize, fullDate, shortDate } from '#lib/format.ts';
 	import { untrack } from 'svelte';
@@ -109,6 +109,12 @@
 						<button class="btn small" onclick={() => draft('reply_all')}>Reply all</button>
 					{/if}
 					<button class="btn small" onclick={() => draft('forward')}>Forward</button>
+					{#if app.forwardHomeTo}
+						<button class="btn small" onclick={() => forwardToSaved(message.id)} title="Forward to {app.forwardHomeTo} at once">
+							Forward to {app.forwardHomeTo}
+						</button>
+					{/if}
+					{#if message.forwarded}<span class="forwarded muted">Forwarded</span>{/if}
 				</div>
 			{/if}
 		</div>
@@ -223,8 +229,13 @@
 		padding: 0;
 		margin: 1rem 0 0;
 	}
+	.forwarded {
+		font-size: 0.85rem;
+	}
 	.actions {
 		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
 		gap: 0.5rem;
 		margin-top: 1rem;
 		padding-top: 0.9rem;

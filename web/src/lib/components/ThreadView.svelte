@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, type Category, type ConversationSummary, type Thread } from '#lib/api.ts';
-	import { app, categoryNames, classify, notify, refreshCounts, startDraft } from '#lib/app.svelte.ts';
+	import { app, categoryNames, classify, forwardToSaved, notify, refreshCounts, startDraft } from '#lib/app.svelte.ts';
 	import ClassifyButtons from './ClassifyButtons.svelte';
 	import MessageCard from './MessageCard.svelte';
 	import SenderPicture from './SenderPicture.svelte';
@@ -352,6 +352,7 @@
 		if (event.key === 'r') draft('reply');
 		else if (event.key === 'R') draft('reply_all');
 		else if (event.key === 'f') draft('forward');
+		else if (event.key === 'F' && last && app.forwardHomeTo) forwardToSaved(last.id);
 		else if (event.key === 'd' && thread?.can_trash) trash();
 		else if (event.key === 'u') markUnread();
 		else if (event.key === 'i' && thread?.can_archive) toggleImportant();
@@ -464,6 +465,11 @@
 				<button class="btn" onclick={() => draft('reply_all')}>Reply all <span class="key">(Shift r)</span></button>
 			{/if}
 			<button class="btn" onclick={() => draft('forward')}>Forward <span class="key">(f)</span></button>
+			{#if last && app.forwardHomeTo}
+				<button class="btn" onclick={() => forwardToSaved(last.id)} title="Forward the newest mail to {app.forwardHomeTo} at once">
+					Forward to {app.forwardHomeTo} <span class="key">(Shift f)</span>
+				</button>
+			{/if}
 			<span class="divider" aria-hidden="true"></span>
 			{#if thread.can_archive}
 				<button class="btn small" onclick={archive} disabled={trashing}>Archive <span class="key">(a)</span></button>

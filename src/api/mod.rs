@@ -81,6 +81,7 @@ pub fn router() -> Router<AppState> {
         .route("/threads/{id}/note", put(mail::set_note))
         .route("/feed", get(mail::feed))
         .route("/messages/{id}", get(mail::message))
+        .route("/messages/{id}/forward-home", post(forward::forward_message))
         .route("/messages/{id}/attachments/{idx}", get(mail::attachment))
         .route("/messages/{id}/cid/{cid}", get(mail::inline_image))
         .route("/attachments", get(files::list))
@@ -1639,6 +1640,54 @@ mod tests {
         before("later@example.com", crate::state::now() + 5, "anna@example.com").await;
         round().await.unwrap();
         assert_eq!(mails.lock().unwrap().len(), 2);
+
+        // By hand: any one mail, here one from before forwarding was on. Without an address
+        // there is nowhere to send it.
+        let old: i64 = sqlx::query_scalar("SELECT id FROM messages WHERE message_id = 'old@example.com'")
+            .fetch_one(db)
+            .await
+            .unwrap();
+        let by_hand = format!("/api/messages/{old}/forward-home");
+        let (status, _, _) = call(&app, "POST", &by_hand, Some(&cookie), None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        set("me@example.net").await;
+        let forwarded = async || -> bool {
+            let (_, _, thread) = call(&app, "GET", &format!("/api/threads/{thread}"), Some(&cookie), None).await;
+            let messages = thread["messages"].as_array().unwrap().clone();
+            let mail = messages.iter().find(|m| m["id"] == old).unwrap();
+            mail["forwarded"].as_bool().unwrap()
+        };
+        assert!(!forwarded().await);
+
+        // Undone in time: nothing goes out, and the mail is not marked.
+        let (status, _, answer) = call(&app, "POST", &by_hand, Some(&cookie), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(answer["to"], "me@example.net");
+        assert!(
+            forwarded().await,
+            "marked at once, so the automatic forward leaves it alone"
+        );
+        let undo = format!("/api/undo/{}", answer["undo"].as_str().unwrap());
+        let (status, _, _) = call(&app, "POST", &undo, Some(&cookie), None).await;
+        assert_eq!(status, StatusCode::OK);
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        assert_eq!(mails.lock().unwrap().len(), 2);
+        assert!(!forwarded().await);
+
+        // Not undone: it goes out once the time is up.
+        let (status, _, _) = call(&app, "POST", &by_hand, Some(&cookie), None).await;
+        assert_eq!(status, StatusCode::OK);
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        {
+            let sent = mails.lock().unwrap();
+            assert_eq!(sent.len(), 3);
+            assert!(sent[2].contains("Subject: Fwd: More"), "{}", sent[2]);
+        }
+        assert!(forwarded().await);
+
+        // Another user's mail cannot be forwarded.
+        let (status, _, _) = call(&app, "POST", "/api/messages/99999/forward-home", Some(&cookie), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

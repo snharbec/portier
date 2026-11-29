@@ -53,7 +53,7 @@ pub struct DraftAttachment {
 #[derive(sqlx::FromRow)]
 pub(crate) struct Source {
     id: i64,
-    account_id: i64,
+    pub(crate) account_id: i64,
     message_id: String,
     refs: String,
     pub(crate) from_name: String,

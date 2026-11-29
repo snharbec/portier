@@ -25,6 +25,9 @@ use crate::{
 const FRESH_SECONDS: i64 = 7 * 24 * 3600;
 const BATCH: i64 = 20;
 
+/// What a forward is remembered by: the Message-ID, or the row for mail without one.
+const KEY: &str = "CASE WHEN m.message_id != '' THEN m.message_id ELSE 'row:' || m.id END";
+
 #[derive(sqlx::FromRow)]
 struct Due {
     id: i64,
@@ -39,10 +42,8 @@ struct Due {
 /// and from the address forwarded to is left out: forwarding to another account kept here would
 /// otherwise send the same mail round and round.
 async fn due(state: &AppState) -> Result<Vec<Due>> {
-    Ok(sqlx::query_as(
-        "SELECT m.id, m.user_id, m.account_id,
-                CASE WHEN m.message_id != '' THEN m.message_id ELSE 'row:' || m.id END AS key,
-                u.forward_home_to AS forward_to
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT m.id, m.user_id, m.account_id, {KEY} AS key, u.forward_home_to AS forward_to
          FROM messages m
          JOIN users u ON u.id = m.user_id AND u.forward_home_to != ''
          JOIN folders f ON f.id = m.folder_id AND f.role IN ('inbox', 'archive', 'delayed')
@@ -54,11 +55,9 @@ async fn due(state: &AppState) -> Result<Vec<Due>> {
            AND NOT EXISTS (SELECT 1 FROM accounts a
                            WHERE a.user_id = m.user_id AND lower(a.address) = lower(m.from_addr))
            AND NOT EXISTS (SELECT 1 FROM home_forwards h
-                           WHERE h.user_id = m.user_id
-                             AND h.message_key = CASE WHEN m.message_id != '' THEN m.message_id
-                                                      ELSE 'row:' || m.id END)
-         ORDER BY m.date, m.id LIMIT ?",
-    )
+                           WHERE h.user_id = m.user_id AND h.message_key = {KEY})
+         ORDER BY m.date, m.id LIMIT ?"
+    )))
     .bind(now() - FRESH_SECONDS)
     .bind(BATCH)
     .fetch_all(&state.db)
@@ -89,7 +88,7 @@ async fn forward(state: &AppState, mail: &Due) -> Result<()> {
     if claimed.rows_affected() == 0 {
         return Ok(()); // the same mail, received by another account, went out already
     }
-    let result = send(state, mail).await;
+    let result = send(state, mail.user_id, mail.id, &mail.forward_to).await;
     match &result {
         Ok(()) => {}
         Err(e) if e.is::<TryLater>() => {
@@ -113,14 +112,16 @@ async fn forward(state: &AppState, mail: &Due) -> Result<()> {
     result
 }
 
-async fn send(state: &AppState, mail: &Due) -> Result<()> {
-    let account = sync::load_account(state, mail.account_id)
-        .await?
-        .ok_or_else(|| anyhow!("the account is gone"))?;
-    let source = load_source(state, mail.user_id, mail.id)
+/// Sends the forward of one mail to `to`. A `TryLater` error means the mail server could not
+/// be reached or asked to come back; any other error is a refusal for good.
+async fn send(state: &AppState, user_id: i64, message_id: i64, to: &str) -> Result<()> {
+    let source = load_source(state, user_id, message_id)
         .await
         .map_err(|e| anyhow!("{}", e.1))?
         .ok_or_else(|| anyhow!("the mail is gone"))?;
+    let account = sync::load_account(state, source.account_id)
+        .await?
+        .ok_or_else(|| anyhow!("the account is gone"))?;
     let from = Mailbox::new(
         Some(account.display_name.clone()).filter(|n| !n.is_empty()),
         account
@@ -135,7 +136,7 @@ async fn send(state: &AppState, mail: &Due) -> Result<()> {
         .map(|address| Mailbox::new(Some(source.from_name.clone()).filter(|n| !n.is_empty()), address));
     let message = smtp::build(Outgoing {
         from,
-        to: smtp::parse_recipients(&mail.forward_to)?,
+        to: smtp::parse_recipients(to)?,
         cc: vec![],
         bcc: vec![],
         reply_to,
@@ -156,6 +157,75 @@ async fn send(state: &AppState, mail: &Due) -> Result<()> {
             TryLater(format!("{e:#}")).into()
         }
     })
+}
+
+/// How a mail stood before it was forwarded by hand: (when, why it failed) of an earlier
+/// forward, if there was one. Undoing the hand forward puts this back.
+pub type Before = Option<(i64, Option<String>)>;
+
+/// Marks one mail of `user_id` as forwarded and returns its key and how it stood before. The
+/// mark keeps the automatic forward from sending it as well while the hand forward waits.
+pub async fn claim(state: &AppState, user_id: i64, message_id: i64) -> Result<Option<(String, Before)>> {
+    let key: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {KEY} FROM messages m WHERE m.id = ? AND m.user_id = ?"
+    )))
+    .bind(message_id)
+    .bind(user_id)
+    .fetch_optional(&state.db)
+    .await?;
+    let Some(key) = key else { return Ok(None) };
+    let before: Before = sqlx::query_as("SELECT at, error FROM home_forwards WHERE user_id = ? AND message_key = ?")
+        .bind(user_id)
+        .bind(&key)
+        .fetch_optional(&state.db)
+        .await?;
+    sqlx::query(
+        "INSERT INTO home_forwards (user_id, message_key, at) VALUES (?, ?, ?)
+         ON CONFLICT (user_id, message_key) DO UPDATE SET at = excluded.at, error = NULL",
+    )
+    .bind(user_id)
+    .bind(&key)
+    .bind(now())
+    .execute(&state.db)
+    .await?;
+    Ok(Some((key, before)))
+}
+
+/// Puts a mail's forward mark back as it was before `claim`.
+pub async fn unclaim(state: &AppState, user_id: i64, key: &str, before: Before) -> Result<()> {
+    match before {
+        None => {
+            sqlx::query("DELETE FROM home_forwards WHERE user_id = ? AND message_key = ?")
+                .bind(user_id)
+                .bind(key)
+                .execute(&state.db)
+                .await?;
+        }
+        Some((at, error)) => {
+            sqlx::query("UPDATE home_forwards SET at = ?, error = ? WHERE user_id = ? AND message_key = ?")
+                .bind(at)
+                .bind(error)
+                .bind(user_id)
+                .bind(key)
+                .execute(&state.db)
+                .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Sends a forward asked for by hand, once its time to undo has passed. If it does not go out,
+/// the mark is taken back and the user is told.
+pub async fn send_by_hand(state: &AppState, user_id: i64, message_id: i64, to: &str, key: &str, before: Before) {
+    if let Err(e) = send(state, user_id, message_id, to).await {
+        tracing::warn!(user_id, message = message_id, "forward not sent: {e:#}");
+        if let Err(e) = unclaim(state, user_id, key, before).await {
+            tracing::error!(user_id, message = message_id, "forward mark not taken back: {e:#}");
+        }
+        state.notify(user_id, "forward_failed");
+        return;
+    }
+    state.notify(user_id, "mail");
 }
 
 /// Works through the mail that is due whenever new mail arrives or a sender is let into Home,

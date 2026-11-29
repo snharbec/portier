@@ -16,7 +16,9 @@ you choose, once, as a forward from the account that received it: the original i
 attachments, and answering the forward writes to the original sender. Only mail arriving after it
 is turned on is forwarded, including mail of a sender let into Home from the Screener later;
 mail from your own addresses and from the address forwarded to is not, so the same mail cannot
-go round. The address is not part of the settings file.
+go round. The address is not part of the settings file. Any single mail, from anyone and in any
+list, goes to the same address with "Forward to …" on the mail or `Shift+F`; it can be undone for
+a few seconds, and a mail forwarded either way is marked "Forwarded".
 
 **Trash** lists what you deleted: the newest 500 mails of the account's Trash folder. Mail in the
 Trash is left out of the other lists and of search. "Move back to Home", on an opened

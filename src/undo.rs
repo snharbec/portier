@@ -33,6 +33,11 @@ pub enum Step {
     Note { thread: i64, text: String },
     /// A draft that is waiting to be sent.
     Draft(i64),
+    /// A mail forwarded by hand, waiting to go out, and how its forward mark stood before.
+    Forward {
+        key: String,
+        before: crate::mail::forward::Before,
+    },
 }
 
 /// What an action can still take back, kept until its time is up.
@@ -135,6 +140,7 @@ pub async fn undo(state: &AppState, user_id: i64, token: &str) -> ApiResult<Opti
                     .await?;
                 draft = Some(id);
             }
+            Step::Forward { key, before } => crate::mail::forward::unclaim(state, user_id, &key, before).await?,
         }
     }
     state.notify(user_id, "mail");

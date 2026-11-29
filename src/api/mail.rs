@@ -524,6 +524,7 @@ struct MessageRow {
     is_outgoing: bool,
     body_text: String,
     body_html: String,
+    forwarded: bool,
 }
 
 #[derive(Serialize)]
@@ -554,6 +555,8 @@ pub struct MessageView {
     is_outgoing: bool,
     body_text: String,
     body_html: String,
+    /// Forwarded to the address in the settings, by hand or as it arrived in Home.
+    forwarded: bool,
     attachments: Vec<AttachmentView>,
     /// What the local model said about this mail, when it has something to say about it. Absent
     /// while summaries are off or the model has not got to this mail yet.
@@ -564,7 +567,10 @@ pub struct MessageView {
 const MESSAGE_COLUMNS: &str = "m.id, m.thread_id, m.account_id, m.sender_id, s.category AS sender_category,
     COALESCE(s.show_images, 0) AS show_images,
     m.from_name, m.from_addr, m.to_addrs, m.cc_addrs, m.subject, m.date, m.seen, m.is_outgoing,
-    m.body_text, m.body_html";
+    m.body_text, m.body_html,
+    EXISTS (SELECT 1 FROM home_forwards h WHERE h.user_id = m.user_id AND h.error IS NULL
+            AND h.message_key = CASE WHEN m.message_id != '' THEN m.message_id ELSE 'row:' || m.id END)
+        AS forwarded";
 
 /// Adds attachments and points inline `cid:` images at the API.
 async fn to_views(state: &AppState, rows: Vec<MessageRow>) -> ApiResult<Vec<MessageView>> {
@@ -619,6 +625,7 @@ async fn to_views(state: &AppState, rows: Vec<MessageRow>) -> ApiResult<Vec<Mess
             seen: r.seen,
             is_outgoing: r.is_outgoing,
             body_text: r.body_text,
+            forwarded: r.forwarded,
         })
         .collect())
 }

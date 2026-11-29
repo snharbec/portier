@@ -43,6 +43,7 @@
 				[['r'], 'Reply'],
 				[['Shift', 'R'], 'Reply to all'],
 				[['f'], 'Forward'],
+				[['Shift', 'F'], 'Forward to the address in Settings, at once'],
 				[['a'], 'Archive'],
 				[['d'], 'Move to Trash'],
 				[['u'], 'Mark as unseen'],

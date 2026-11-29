@@ -1,14 +1,18 @@
 //! The setting for forwarding Home mail; the forwarding itself is `mail::forward`.
 
-use axum::{Json, extract::State};
+use axum::{
+    Json,
+    extract::{Path, State},
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::{
     auth::CurrentUser,
     error::{ApiError, ApiResult},
-    mail::smtp,
+    mail::{forward, smtp},
     state::{AppState, now},
+    undo::{self, Step},
 };
 
 #[derive(Deserialize)]
@@ -58,4 +62,33 @@ pub async fn update(
     .await?;
     state.forward.notify_one();
     Ok(Json(json!({ "forward_home_to": to })))
+}
+
+/// Forwards one mail to the saved address, whoever sent it and wherever it is. It goes out once
+/// the time to undo has passed.
+pub async fn forward_message(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Value>> {
+    let to: String = sqlx::query_scalar("SELECT forward_home_to FROM users WHERE id = ?")
+        .bind(user.id)
+        .fetch_one(&state.db)
+        .await?;
+    if to.is_empty() {
+        return Err(ApiError::bad_request(
+            "choose the address to forward to in Settings, under Forwarding",
+        ));
+    }
+    let (key, before) = forward::claim(&state, user.id, id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    state.notify(user.id, "mail");
+    let task = state.clone();
+    let user_id = user.id;
+    let (address, held_key, held_before) = (to.clone(), key.clone(), before.clone());
+    let token = undo::hold(&state, user.id, vec![Step::Forward { key, before }], async move {
+        forward::send_by_hand(&task, user_id, id, &address, &held_key, held_before).await
+    });
+    Ok(Json(json!({ "to": to, "undo": token })))
 }
