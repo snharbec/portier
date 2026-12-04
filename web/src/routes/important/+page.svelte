@@ -23,7 +23,7 @@
 	<h1>Important</h1>
 	<p>Conversations you set apart from Home. Other mail programs show them as flagged.</p>
 	{#if threads?.length}
-		<p class="tools"><a class="btn small" href="/read/flagged">Read all on one page</a></p>
+		<p class="tools"><a class="btn small" href="/read/flagged">Read all<span class="wide"> on one page</span></a></p>
 	{/if}
 </div>
 

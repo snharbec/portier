@@ -31,7 +31,7 @@
 	{#if threads.length || list.unseenOnly}
 		<p class="tools">
 			<button class="btn small" aria-pressed={list.unseenOnly} onclick={narrow}>Unseen only</button>
-			{#if threads.length}<a class="btn small" href="/read/feed">Read all on one page</a>{/if}
+			{#if threads.length}<a class="btn small" href="/read/feed">Read all<span class="wide"> on one page</span></a>{/if}
 		</p>
 	{/if}
 </div>

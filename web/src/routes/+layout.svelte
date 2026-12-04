@@ -19,6 +19,8 @@
 	/** Height of the bar of places at the bottom of a phone screen; 0 where there is none. */
 	let tabsHeight = $state(0);
 	let loadError = $state('');
+	/** The page is scrolled past its big title: a phone shows the title in the top bar instead. */
+	let scrolled = $state(false);
 
 	let offline = $state(false);
 
@@ -376,7 +378,7 @@
 	}
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} onscroll={() => (scrolled = window.scrollY > 44)} />
 
 {#if loadError && !app.ready}
 	<p class="empty">
@@ -402,8 +404,8 @@
 				needs a connection.
 			</p>
 		{/if}
-		<div class="bar column">
-			<button class="btn primary" onclick={write}>Write</button>
+		<div class="bar column" class:scrolled>
+			<button class="btn primary write" onclick={write}>Write</button>
 			<button class="place" onclick={() => (menuOpen = !menuOpen)} aria-expanded={menuOpen} aria-controls="places">
 				{here}
 				<svg width="12" height="8" viewBox="0 0 12 8" aria-hidden="true"
@@ -423,6 +425,14 @@
 				/>
 			</form>
 			<div class="view" role="group" aria-label="Split view">
+				{#if app.stepper}
+					<button class="step" onclick={app.stepper.previous} disabled={!app.stepper.hasPrevious} aria-label="Previous mail">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
+					</button>
+					<button class="step" onclick={app.stepper.next} disabled={!app.stepper.hasNext} aria-label="Next mail">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+					</button>
+				{/if}
 				<button class="find" onclick={toggleSearch} aria-expanded={searching} aria-label="Search mail">
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d={searchIcon} /></svg>
 				</button>
@@ -490,10 +500,16 @@
 				{/each}
 				<li class="foot">
 					<span class="muted">{app.user.email}</span>
+					<button class="btn small reload" onclick={reload} disabled={reloading || offline}>Reload</button>
 					<button class="btn small" onclick={logout}>Sign out</button>
 				</li>
 			</ul>
 		</nav>
+	{/if}
+	{#if tabsShown && !page.url.pathname.startsWith('/settings')}
+		<button class="fab" onclick={write} aria-label="Write a mail">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5zM14.5 6l3 3" /></svg>
+		</button>
 	{/if}
 	{#if tabsShown}
 		<nav class="tabs" aria-label="Places" bind:offsetHeight={tabsHeight}>
@@ -623,6 +639,8 @@
 		position: sticky;
 		top: 0;
 		z-index: 10;
+		/* Below the status bar of a phone, whose colour this bar gives (see app.html). */
+		padding-top: env(safe-area-inset-top);
 		background: color-mix(in srgb, var(--paper) 88%, transparent);
 		backdrop-filter: blur(10px);
 		border-bottom: 1px solid var(--line);
@@ -668,7 +686,10 @@
 		border-radius: 999px;
 		background: var(--surface);
 	}
-	.view button.find {
+	.view button.find,
+	.view button.step,
+	.fab,
+	.foot .reload {
 		display: none;
 	}
 	/* A phone: one row at the top (Write, where you are, search, reload); the places sit in a bar at
@@ -693,6 +714,46 @@
 		}
 		.search.open {
 			display: block;
+		}
+		/* Writing is the round button above the bar at the bottom, and the list of places is
+		   under More there: the top bar holds the title, which comes in once the page's own big
+		   title has scrolled away, and search. */
+		.bar .write {
+			display: none;
+		}
+		.bar {
+			grid-template-columns: 1fr auto;
+			min-height: 3.1rem;
+		}
+		.bar .place {
+			pointer-events: none;
+			padding-inline: 0;
+			font-size: 1.05rem;
+			opacity: 0;
+			transition: opacity 0.15s;
+		}
+		.bar.scrolled .place {
+			opacity: 1;
+		}
+		.bar .place svg {
+			display: none;
+		}
+		.view button.again {
+			display: none;
+		}
+		.bar .view button {
+			border-color: transparent;
+			background: none;
+		}
+		.bar .view svg {
+			width: 1.35rem;
+			height: 1.35rem;
+		}
+		header {
+			background: color-mix(in srgb, var(--paper) 97%, transparent);
+		}
+		.view button.step:disabled {
+			opacity: 0.35;
 		}
 		/* A list and a mail side by side do not fit a phone. */
 		.view span,
@@ -745,6 +806,44 @@
 		display: none;
 	}
 	@media (max-width: 44rem) {
+		.view button.step,
+		.foot .reload {
+			display: grid;
+		}
+		.foot .reload {
+			display: inline-flex;
+			margin-left: auto;
+		}
+		.fab {
+			position: fixed;
+			right: calc(1rem + env(safe-area-inset-right));
+			bottom: calc(var(--tabs, 0px) + 1rem);
+			z-index: 15;
+			display: grid;
+			place-items: center;
+			width: 3.5rem;
+			height: 3.5rem;
+			border: 0;
+			border-radius: 50%;
+			background: var(--important);
+			color: var(--on-accent);
+			box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--important) 70%, transparent);
+			cursor: pointer;
+		}
+		.fab svg {
+			width: 1.45rem;
+			height: 1.45rem;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 2;
+			stroke-linejoin: round;
+			stroke-linecap: round;
+		}
+		/* Selecting mail brings its own bar to the bottom; the button would sit on it. */
+		:global(html:has(.bar[role='toolbar'])) .fab {
+			display: none;
+		}
+
 		.tabs {
 			position: fixed;
 			left: 0;
@@ -1202,6 +1301,12 @@
 	@media (hover: none) {
 		.undo .key {
 			display: none;
+		}
+	}
+	/* A phone: the notice at the bottom keeps clear of the round Write button. */
+	@media (max-width: 44rem) {
+		:global(html:has(.fab)) .toast {
+			bottom: calc(5.5rem + var(--tabs, 0px));
 		}
 	}
 </style>

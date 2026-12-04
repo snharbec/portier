@@ -118,12 +118,12 @@
 				<span class="muted">Saved as “{saved.name}”</span>
 				<button class="btn small" onclick={startNaming}>Rename</button>
 				<button class="btn small quiet danger" onclick={remove}>Remove from side bar</button>
-				{#if search.hits.length}<a class="btn small" href="/read/search">Read all on one page</a>{/if}
+				{#if search.hits.length}<a class="btn small" href="/read/search">Read all<span class="wide"> on one page</span></a>{/if}
 			</p>
 		{:else}
 			<p class="tools">
 				<button class="btn small" onclick={startNaming}>Save this search</button>
-				{#if search.hits.length}<a class="btn small" href="/read/search">Read all on one page</a>{/if}
+				{#if search.hits.length}<a class="btn small" href="/read/search">Read all<span class="wide"> on one page</span></a>{/if}
 			</p>
 		{/if}
 	{/if}

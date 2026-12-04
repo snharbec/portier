@@ -30,6 +30,9 @@ export const app = $state({
 	swipe: { left: ['trash'], right: ['read'] } as { left: SwipeAction[]; right: SwipeAction[] },
 	/** Weeks after which read Home conversations are archived automatically; 0 is off. */
 	autoArchiveWeeks: 0,
+	/** A single mail on its own page: stepping to the mail before or after it in its list, for
+	 *  the arrows in a phone's top bar. Null on every other page. */
+	stepper: null as null | { previous: () => void; next: () => void; hasPrevious: boolean; hasNext: boolean },
 	/** Where Home mail is forwarded as it arrives; empty is off. */
 	forwardHomeTo: '',
 	/** The split view the reader chose: the opened mail beside the mail list, or below it. */

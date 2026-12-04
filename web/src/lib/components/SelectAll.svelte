@@ -42,7 +42,7 @@
 		</label>
 		<button class="btn small quiet" onclick={selection.stop}>Stop selecting</button>
 	{:else}
-		<button class="btn small" onclick={selection.start}>Select</button>
+		<button class="btn small start" onclick={selection.start}>Select</button>
 		<span class="muted">{total} shown</span>
 	{/if}
 </div>
@@ -66,5 +66,28 @@
 	}
 	.muted {
 		font-weight: 400;
+	}
+	/* A phone: a thin line above the list, the count on the left and Select on the right, as in
+	   the phone's own apps. */
+	@media (max-width: 44rem) {
+		.select-all {
+			display: flex;
+			justify-content: space-between;
+			width: 100%;
+			height: 2rem;
+			margin: 0 0 0.2rem;
+			font-size: 0.85rem;
+		}
+		.start {
+			order: 2;
+			min-height: 0;
+			padding: 0.2rem 0.2rem 0.2rem 0.8rem;
+			border-color: transparent;
+			background: none;
+			color: var(--important);
+		}
+		.select-all > .muted {
+			padding-left: 0.2rem;
+		}
 	}
 </style>

@@ -25,7 +25,7 @@
 	<p></p>
 	{#if threads.length}
 		<p class="tools">
-			{#if threads.length}<a class="btn small" href="/read/sent">Read all on one page</a>{/if}
+			{#if threads.length}<a class="btn small" href="/read/sent">Read all<span class="wide"> on one page</span></a>{/if}
 		</p>
 	{/if}
 </div>

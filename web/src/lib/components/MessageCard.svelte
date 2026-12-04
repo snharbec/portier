@@ -241,4 +241,38 @@
 		padding-top: 0.9rem;
 		border-top: 1px solid var(--line);
 	}
+	/* A phone: a tighter card. The address sits close under the name, files are smaller tiles,
+	   and the actions of an earlier mail are quiet links (the bar at the bottom answers the last). */
+	@media (max-width: 44rem) {
+		.head {
+			padding: 0.7rem 0.85rem;
+		}
+		.body {
+			padding: 0 0.85rem 0.85rem;
+		}
+		.address {
+			margin: -0.55rem 0 0.6rem;
+			font-size: 0.8rem;
+		}
+		.address button {
+			margin-left: 2.55rem;
+			padding-inline: 0.3rem;
+		}
+		.previews {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 0.6rem;
+		}
+		.actions {
+			gap: 0.25rem;
+			margin-top: 0.75rem;
+			padding-top: 0.5rem;
+		}
+		.actions .btn {
+			min-height: 2.5rem;
+			padding-inline: 0.6rem;
+			border-color: transparent;
+			background: none;
+			color: var(--important);
+		}
+	}
 </style>

@@ -182,6 +182,7 @@
 		gap: 0.5rem;
 	}
 	.who {
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -366,6 +367,39 @@
 		width: 4px;
 		border-radius: 0 4px 4px 0;
 		background: var(--important);
+	}
+	/* A phone: rows as in the phone's own mail app. Unseen is a dot before the row, the date
+	   keeps one right edge, and "all mail from this sender" is left to the mail itself (its
+	   More), so the subject has the width. */
+	@media (max-width: 44rem) {
+		a {
+			gap: 0.75rem;
+			padding: 0.7rem 0.9rem 0.7rem 1.2rem;
+		}
+		.who {
+			font-size: 0.97rem;
+		}
+		.subject {
+			font-size: 0.93rem;
+		}
+		.snippet {
+			font-size: 0.87rem;
+			line-height: 1.35;
+		}
+		time {
+			font-size: 0.8rem;
+		}
+		.from {
+			display: none;
+		}
+		a.unread::before {
+			left: 0.38rem;
+			top: 1.2rem;
+			bottom: auto;
+			width: 0.5rem;
+			height: 0.5rem;
+			border-radius: 50%;
+		}
 	}
 	.account {
 		flex: none;

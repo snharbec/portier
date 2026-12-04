@@ -159,9 +159,10 @@ textarea {
 	outline-offset: 2px;
 }
 
-/* Page content spans the window, with a gutter on each side. */
+/* Page content spans the window, with a gutter on each side, clear of a phone's rounded
+   corners and notch when it is turned sideways. */
 .column {
-	width: calc(100% - 2.5rem);
+	width: calc(100% - 2.5rem - env(safe-area-inset-left) - env(safe-area-inset-right));
 	/* Lets page parts adapt to the column they are in (it is narrow in split view). */
 	container: column / inline-size;
 	margin-inline: auto;
@@ -377,4 +378,60 @@ textarea {
 /* A mail is read, not scanned: pages that show mail bodies keep a comfortable width. */
 main:has(> .reading) {
 	max-width: 64rem;
+}
+
+/* A phone: type and spacing at the sizes of the phone's own apps, not those of a desktop page. */
+@media (max-width: 44rem) {
+	body {
+		font-size: 0.97rem;
+	}
+	h1 {
+		font-size: 1.85rem;
+	}
+	.column {
+		width: calc(100% - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right));
+	}
+	.page-head {
+		padding: 1rem 0 0.6rem;
+	}
+	/* The page's few actions stay beside its title instead of taking a line of their own, and
+	   the line that explains a list is left to wider screens: the list speaks for itself. */
+	.page-head > h1 + p.tools,
+	.page-head:not(.reading) > h1 + p.tools {
+		grid-column: 2;
+		grid-row: 1;
+		margin-top: 0;
+	}
+	.page-head:not(.reading) > p:not(.tools, .keep) {
+		display: none;
+	}
+	/* Title and actions share a line while they fit; the actions move below, to the right,
+	   before the title would break. */
+	.page-head:not(.reading) {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem 1rem;
+	}
+	.page-head:not(.reading) > * {
+		flex: 1 1 100%;
+	}
+	.page-head:not(.reading) > h1 {
+		flex: 1 0 auto;
+		white-space: nowrap;
+	}
+	.page-head:not(.reading) > p.tools {
+		flex: 0 1 auto;
+		justify-content: flex-end;
+		margin: 0 0 0 auto;
+	}
+	.wide {
+		display: none;
+	}
+	.btn {
+		padding: 0.45rem 0.85rem;
+	}
+	.empty {
+		padding: 2rem 1rem;
+	}
 }

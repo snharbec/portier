@@ -25,7 +25,7 @@
 	<p>Mail you deleted. It sits in the Trash folder of your mail account until the mail server empties it. To bring one back, open it or select it and choose "Move back to Home".</p>
 	{#if threads.length}
 		<p class="tools">
-			{#if threads.length}<a class="btn small" href="/read/trash">Read all on one page</a>{/if}
+			{#if threads.length}<a class="btn small" href="/read/trash">Read all<span class="wide"> on one page</span></a>{/if}
 		</p>
 	{/if}
 </div>

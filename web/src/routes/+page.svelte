@@ -100,7 +100,7 @@
 <div class="page-head">
 	<h1>Home</h1>
 	{#if threads?.length}
-		<p class="tools"><a class="btn small" href="/read/important">Read all on one page</a></p>
+		<p class="tools"><a class="btn small" href="/read/important">Read all<span class="wide"> on one page</span></a></p>
 	{/if}
 </div>
 
@@ -192,6 +192,17 @@
 <style>
 	.area {
 		margin-top: 1.25rem;
+	}
+	@media (max-width: 44rem) {
+		.area {
+			margin-top: 0.6rem;
+		}
+		.area summary {
+			margin-bottom: 0.2rem;
+		}
+		.area h2 {
+			font-size: 0.95rem;
+		}
 	}
 	.area summary {
 		display: flex;
@@ -347,18 +358,38 @@
 		text-underline-offset: 3px;
 		white-space: nowrap;
 	}
-	/* By the width of the column the ticket sits in: a narrow window, or the list in split view. */
+	/* By the width of the column the ticket sits in: a narrow window, or the list in split view.
+	   There it is one slim line that leads to the Screener, not a poster above the mail. */
 	@container column (max-width: 34rem) {
 		.ticket {
-			margin-top: 1rem;
-			padding-block: 0.6rem;
+			gap: 0.6rem;
+			margin-top: 0.75rem;
+			padding: 0.5rem 0.9rem 0.5rem 0.5rem;
+			mask: none;
+			border-radius: 12px;
 		}
 		.ticket .go,
 		.ticket strong + span {
 			display: none;
 		}
 		.ticket .number {
-			font-size: 2rem;
+			display: grid;
+			place-items: center;
+			min-width: 1.8rem;
+			height: 1.8rem;
+			padding: 0 0.4rem;
+			border-radius: 999px;
+			background: var(--signal-ink);
+			color: var(--signal);
+			font: 800 1rem/1 var(--display);
+		}
+		.ticket strong {
+			font: 600 0.95rem var(--body);
+		}
+		.ticket::after {
+			content: '›';
+			margin-left: auto;
+			font: 700 1.3rem/1 var(--body);
 		}
 	}
 </style>

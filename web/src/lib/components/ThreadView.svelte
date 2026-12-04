@@ -287,6 +287,26 @@
 		return () => document.documentElement.style.setProperty('--mailbar', '0px');
 	});
 
+	// The arrows in a phone's top bar step through the list, as the bar at the bottom once did.
+	$effect(() => {
+		if (embedded) return;
+		app.stepper = {
+			previous: () => toNeighbour(-1),
+			next: () => toNeighbour(1),
+			hasPrevious,
+			hasNext
+		};
+		return () => (app.stepper = null);
+	});
+
+	/** Every mail of this conversation's sender, as a search the reader can refine or save. */
+	function allFromSender() {
+		if (!thread?.sender) return;
+		search.query = `from:${thread.sender.address}`;
+		runSearch();
+		goto('/search');
+	}
+
 	/** Back to where the mail was opened from: the search results or its list. */
 	function back() {
 		goto(hit >= 0 ? '/search' : listPath());
@@ -413,10 +433,10 @@
 				{:else}
 					<span class="tag">Not screened yet</span>
 				{/if}
-				<button class="btn small quiet" onclick={() => (changing = !changing)}>
+				<button class="btn small quiet wide-only" onclick={() => (changing = !changing)}>
 					{thread.sender.category ? 'Change' : 'Decide'}
 				</button>
-				<button class="btn small quiet" aria-expanded={choosingPicture} onclick={() => (choosingPicture = !choosingPicture)}>
+				<button class="btn small quiet wide-only" aria-expanded={choosingPicture} onclick={() => (choosingPicture = !choosingPicture)}>
 					Picture
 				</button>
 			</p>
@@ -471,6 +491,16 @@
 				</button>
 			{/if}
 			<span class="divider" aria-hidden="true"></span>
+			{#if thread.sender}
+				<button class="btn small phone" onclick={() => ((changing = !changing), (more = false))}>
+					{thread.sender.category ? 'Change where their mail goes' : 'Decide where their mail goes'}
+				</button>
+				<button class="btn small phone" onclick={() => ((choosingPicture = !choosingPicture), (more = false))}>
+					Sender picture
+				</button>
+				<button class="btn small phone" onclick={allFromSender}>All mail from this sender</button>
+				<span class="divider phone" aria-hidden="true"></span>
+			{/if}
 			{#if thread.can_archive}
 				<button class="btn small" onclick={archive} disabled={trashing}>Archive <span class="key">(a)</span></button>
 				{#if thread.snoozed_until}
@@ -528,18 +558,6 @@
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
 					<span>Back</span>
 				</button>
-				<button onclick={() => toNeighbour(-1)} disabled={!hasPrevious} aria-label="Previous mail">
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
-					<span>Previous</span>
-				</button>
-				<button onclick={() => toNeighbour(1)} disabled={!hasNext} aria-label="Next mail">
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-					<span>Next</span>
-				</button>
-				<button onclick={() => draft('reply')}>
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7 4 12l6 5M4 12h10a6 6 0 0 1 6 6" /></svg>
-					<span>Reply</span>
-				</button>
 				{#if thread.can_archive}
 					<button onclick={archive} disabled={trashing}>
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v4H4zM5.5 9v10h13V9M10 13h4" /></svg>
@@ -557,6 +575,10 @@
 						<span>Trash</span>
 					</button>
 				{/if}
+				<button onclick={() => draft('reply')}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7 4 12l6 5M4 12h10a6 6 0 0 1 6 6" /></svg>
+					<span>Reply</span>
+				</button>
 				<button onclick={() => (more = !more)} aria-expanded={more}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
 					<span>More</span>
@@ -670,17 +692,29 @@
 	.mailbar {
 		display: none;
 	}
-	/* A phone: the sender's name on a line of its own, the tag and the two small buttons close
-	   together below it, instead of wrapping one of them onto a line of its own. */
+	.phone {
+		display: none;
+	}
+	/* A phone: a smaller subject, and the sender as one quiet line with their tag. Changing where
+	   their mail goes, their picture and all their mail are in the sheet behind More. */
 	@media (max-width: 44rem) {
+		.page-head h1 {
+			font-size: 1.45rem;
+		}
 		.sender {
-			gap: 0.1rem 0.4rem;
+			gap: 0.5rem;
+			margin: 0.35rem 0 0.2rem;
+			color: var(--ink-soft);
+			font-size: 0.92rem;
 		}
-		.sender > span:first-child {
-			flex-basis: 100%;
+		.sender .wide-only {
+			display: none;
 		}
-		.sender .btn {
-			padding-inline: 0.6rem;
+		.tools.more .phone {
+			display: inline-flex;
+		}
+		.tools.more .divider.phone {
+			display: block;
 		}
 	}
 	/* A phone: the actions would fill the screen above the mail. The main ones sit in a bar at the
@@ -701,14 +735,45 @@
 			background: var(--surface);
 			box-shadow: 0 -18px 40px -18px color-mix(in srgb, var(--ink) 55%, transparent);
 		}
+		/* The sheet is a plain list of actions, one per line, like the phone's own action sheets. */
+		.tools.more {
+			flex-direction: column;
+			flex-wrap: nowrap;
+			align-items: stretch;
+			gap: 0;
+			max-height: 72dvh;
+			overflow-y: auto;
+			overscroll-behavior: contain;
+			padding: 0.5rem 0.5rem 0.6rem;
+		}
 		.tools.more :global(.btn) {
-			min-height: 2.75rem;
+			justify-content: flex-start;
+			width: 100%;
+			min-height: 2.9rem;
+			padding: 0 0.9rem;
+			border: 0;
+			border-radius: 10px;
+			background: none;
+			color: var(--ink);
+			font-size: 1rem;
+			font-weight: 500;
+			white-space: normal;
+			text-align: left;
+		}
+		.tools.more :global(.btn:active) {
+			background: var(--paper);
+		}
+		.tools.more :global(.delay) {
+			display: block;
+		}
+		.tools.more :global(.btn.danger) {
+			color: var(--junk);
 		}
 		.tools.more .divider {
-			flex-basis: 100%;
+			flex: none;
 			width: auto;
 			height: 1px;
-			margin: 0.15rem 0;
+			margin: 0.3rem 0.9rem;
 		}
 		.scrim {
 			position: fixed;

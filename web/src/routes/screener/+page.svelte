@@ -47,7 +47,7 @@
 
 <div class="page-head">
 	<h1>Screener</h1>
-	<p>
+	<p class="keep">
 		These people wrote to you for the first time. Choose where their mail goes from now on. They are never told what
 		you picked.
 	</p>
