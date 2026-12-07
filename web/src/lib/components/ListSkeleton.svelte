@@ -22,6 +22,8 @@
 		list-style: none;
 		margin: 0;
 		padding: 0;
+		/* The same container as ThreadList, so the rows switch to one line at the same width. */
+		container: list / inline-size;
 	}
 	li {
 		display: flex;
@@ -41,12 +43,13 @@
 	}
 	.main {
 		display: grid;
-		gap: 0.45rem;
 		flex: 1;
-		padding-top: 0.2rem;
+		min-width: 0;
 	}
+	/* Each bar sits in a line as tall as a line of text, so a row is as tall as a real one. */
 	.bar {
 		height: 0.7rem;
+		margin-block: 0.4rem;
 		border-radius: 999px;
 		background: var(--line);
 	}
@@ -65,5 +68,33 @@
 	}
 	li:nth-child(3n) .subject {
 		width: 50%;
+	}
+	/* Wide lists show a conversation on one line: sender, subject, snippet. */
+	@container list (min-width: 52rem) {
+		li {
+			align-items: center;
+			padding-block: 0.5rem;
+		}
+		.main {
+			display: flex;
+			gap: 0.75rem;
+		}
+		.who,
+		li:nth-child(2n) .who {
+			flex: 0 0 13rem;
+			width: auto;
+		}
+		.subject,
+		li:nth-child(3n) .subject {
+			flex: 0 1 30%;
+			width: auto;
+		}
+		li:nth-child(3n) .subject {
+			flex-basis: 22%;
+		}
+		.snippet {
+			flex: 1 1 0;
+			width: auto;
+		}
 	}
 </style>
