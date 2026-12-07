@@ -61,7 +61,7 @@
 <style>
 	dialog {
 		width: min(28rem, 100vw - 2rem);
-		max-height: min(34rem, 100vh - 2rem);
+		max-height: min(34rem, 100dvh - 2rem);
 		padding: 1.4rem;
 		border: 1px solid var(--line);
 		border-radius: var(--radius);

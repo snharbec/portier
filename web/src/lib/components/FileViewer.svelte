@@ -143,7 +143,7 @@
 <style>
 	dialog {
 		width: min(60rem, 100vw - 1.5rem);
-		height: min(100vh - 1.5rem, 70rem);
+		height: min(100dvh - 1.5rem, 70rem);
 		max-width: none;
 		max-height: none;
 		padding: 0;

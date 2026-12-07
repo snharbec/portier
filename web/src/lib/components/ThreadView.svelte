@@ -728,7 +728,7 @@
 			left: 0;
 			right: 0;
 			bottom: var(--mailbar, 0px);
-			z-index: 19;
+			z-index: var(--z-sheet);
 			margin: 0;
 			padding: 1rem 1rem 1.1rem;
 			border-radius: 18px 18px 0 0;
@@ -778,7 +778,7 @@
 		.scrim {
 			position: fixed;
 			inset: 0;
-			z-index: 18;
+			z-index: var(--z-scrim);
 			border: 0;
 			background: color-mix(in srgb, var(--ink) 25%, transparent);
 		}
@@ -787,11 +787,11 @@
 			left: 0;
 			right: 0;
 			bottom: 0;
-			z-index: 20;
+			z-index: var(--z-bar);
 			display: flex;
 			padding: 0.2rem 0.25rem env(safe-area-inset-bottom);
 			background: color-mix(in srgb, var(--paper) 92%, transparent);
-			backdrop-filter: blur(10px);
+			backdrop-filter: blur(8px);
 			border-top: 1px solid var(--line);
 		}
 		.mailbar button {

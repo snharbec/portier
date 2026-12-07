@@ -89,7 +89,7 @@
 	}
 	.choices {
 		position: fixed;
-		z-index: 40;
+		z-index: var(--z-popover);
 		display: grid;
 		min-width: 13rem;
 		padding: 0.35rem;

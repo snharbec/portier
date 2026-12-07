@@ -1861,7 +1861,7 @@
 		top: 100%;
 		left: 0;
 		right: 0;
-		z-index: 5;
+		z-index: var(--z-dropdown);
 		list-style: none;
 		margin: 0;
 		padding: 0.3rem;

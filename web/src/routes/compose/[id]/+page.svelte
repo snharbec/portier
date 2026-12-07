@@ -422,7 +422,7 @@
 		top: 100%;
 		left: 4.75rem;
 		right: 0;
-		z-index: 5;
+		z-index: var(--z-dropdown);
 		list-style: none;
 		margin: 0;
 		padding: 0.3rem;
@@ -490,7 +490,7 @@
 		position: absolute;
 		bottom: calc(100% + 0.4rem);
 		left: 0;
-		z-index: 5;
+		z-index: var(--z-dropdown);
 		/* Within the composer's frame on a phone too. */
 		width: min(24rem, calc(100vw - 4.5rem));
 		max-height: 18rem;

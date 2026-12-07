@@ -638,11 +638,11 @@
 	header {
 		position: sticky;
 		top: 0;
-		z-index: 10;
+		z-index: var(--z-header);
 		/* Below the status bar of a phone, whose colour this bar gives (see app.html). */
 		padding-top: env(safe-area-inset-top);
 		background: color-mix(in srgb, var(--paper) 88%, transparent);
-		backdrop-filter: blur(10px);
+		backdrop-filter: blur(8px);
 		border-bottom: 1px solid var(--line);
 	}
 	.bar {
@@ -789,7 +789,7 @@
 			align-items: center;
 			position: sticky;
 			top: -0.3rem;
-			z-index: 1;
+			z-index: var(--z-raised);
 			padding: 0.5rem 0.4rem 0.4rem 0.8rem;
 			background: var(--surface);
 		}
@@ -818,7 +818,7 @@
 			position: fixed;
 			right: calc(1rem + env(safe-area-inset-right));
 			bottom: calc(var(--tabs, 0px) + 1rem);
-			z-index: 15;
+			z-index: var(--z-fab);
 			display: grid;
 			place-items: center;
 			width: 3.5rem;
@@ -850,12 +850,12 @@
 			right: 0;
 			bottom: 0;
 			/* Above the shade of an open menu, so that More can close it. */
-			z-index: 20;
+			z-index: var(--z-bar);
 			display: grid;
 			grid-template-columns: repeat(5, 1fr);
 			padding: 0.2rem 0.25rem env(safe-area-inset-bottom);
 			background: color-mix(in srgb, var(--paper) 92%, transparent);
-			backdrop-filter: blur(10px);
+			backdrop-filter: blur(8px);
 			border-top: 1px solid var(--line);
 		}
 		.tabs a,
@@ -933,7 +933,7 @@
 	.scrim {
 		position: fixed;
 		inset: 0;
-		z-index: 18;
+		z-index: var(--z-scrim);
 		border: 0;
 		background: color-mix(in srgb, var(--ink) 25%, transparent);
 	}
@@ -942,7 +942,7 @@
 		position: fixed;
 		left: 0;
 		right: 0;
-		z-index: 19;
+		z-index: var(--z-sheet);
 		pointer-events: none;
 	}
 	#places ul {
@@ -1037,7 +1037,7 @@
 			top: calc(var(--bar, 57px) + 1.95rem);
 			left: 1.25rem;
 			width: 10.5rem;
-			max-height: calc(100vh - var(--bar, 57px) - 2.95rem);
+			max-height: calc(100dvh - var(--bar, 57px) - 2.95rem);
 			overflow-y: auto;
 		}
 		main {
@@ -1272,7 +1272,7 @@
 		left: 50%;
 		bottom: calc(1rem + var(--tabs, 0px) + var(--mailbar, 0px));
 		transform: translateX(-50%);
-		z-index: 30;
+		z-index: var(--z-toast);
 		max-width: calc(100vw - 2rem);
 		padding: 0.6rem 1.2rem;
 		border-radius: 999px;

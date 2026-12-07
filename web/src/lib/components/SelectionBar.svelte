@@ -177,7 +177,7 @@
 		/* Placed with top and left, not a transform: a transform would trap the Delay menu inside the bar. */
 		top: 100%;
 		left: 0;
-		z-index: 20;
+		z-index: var(--z-bar);
 		width: max-content;
 		max-width: calc(100vw - 1.5rem);
 		display: grid;
