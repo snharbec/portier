@@ -4,6 +4,7 @@
 	import { app } from '#lib/app.svelte.ts';
 	import SelectAll from '#lib/components/SelectAll.svelte';
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
+	import ListSkeleton from '#lib/components/ListSkeleton.svelte';
 	import ThreadList from '#lib/components/ThreadList.svelte';
 	import { createSelection } from '#lib/selection.svelte.ts';
 	import { createThreadList } from '#lib/threads.svelte.ts';
@@ -39,7 +40,7 @@
 {#if list.error}
 	<p class="error" role="alert">{list.error}</p>
 {:else if list.threads === null}
-	<p class="empty" aria-busy="true">Loading</p>
+	<ListSkeleton />
 {:else if threads.length === 0 && list.unseenOnly}
 	<div class="empty sheet">
 		<strong>No unseen mail here</strong>
@@ -50,6 +51,7 @@
 	<div class="empty sheet">
 		<strong>Nothing archived yet</strong>
 		Archive a mail from any list or from the mail itself and it moves here.
+		<p><a class="btn" href="/">Go to Home</a></p>
 	</div>
 {:else}
 	<SelectAll

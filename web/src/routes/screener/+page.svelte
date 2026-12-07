@@ -61,6 +61,7 @@
 	<div class="empty sheet">
 		<strong>Nobody is waiting</strong>
 		Every sender in your inbox has a place.
+		<p><a class="btn" href="/">Go to Home</a></p>
 	</div>
 {:else}
 	<p class="muted keys">

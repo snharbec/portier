@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { api, type Draft } from '#lib/api.ts';
-	import { app, refreshCounts, rememberDraftReturn } from '#lib/app.svelte.ts';
+	import { app, refreshCounts, rememberDraftReturn, writeNew } from '#lib/app.svelte.ts';
 	import { shortDate } from '#lib/format.ts';
 
 	let drafts = $state<Draft[] | null>(null);
@@ -33,6 +33,7 @@
 	<div class="empty sheet">
 		<strong>No drafts</strong>
 		Messages you start and do not send are kept here.
+		<p><button class="btn primary" onclick={writeNew}>Write a mail</button></p>
 	</div>
 {:else}
 	<ul class="sheet">

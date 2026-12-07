@@ -118,6 +118,7 @@
 		<div class="empty sheet">
 			<strong>Nothing here</strong>
 			This list has no mail at the moment.
+			<p><a class="btn" href="/">Go to Home</a></p>
 		</div>
 	{:else}
 		<SelectAll

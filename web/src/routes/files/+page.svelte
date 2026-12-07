@@ -42,6 +42,7 @@
 	<div class="empty sheet">
 		<strong>No attachments in the last four weeks</strong>
 		Files sent by people you let in show up here, newest first.
+		<p><a class="btn" href="/">Go to Home</a></p>
 	</div>
 {:else}
 	{#if !list.office_previews && list.files.some((f) => f.kind === 'office')}

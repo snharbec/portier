@@ -3,6 +3,7 @@
 	import { app } from '#lib/app.svelte.ts';
 	import SelectAll from '#lib/components/SelectAll.svelte';
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
+	import ListSkeleton from '#lib/components/ListSkeleton.svelte';
 	import ThreadList from '#lib/components/ThreadList.svelte';
 	import { createSelection } from '#lib/selection.svelte.ts';
 
@@ -30,11 +31,12 @@
 {#if error}
 	<p class="error" role="alert">{error}</p>
 {:else if threads === null}
-	<p class="empty" aria-busy="true">Loading</p>
+	<ListSkeleton />
 {:else if threads.length === 0}
 	<div class="empty sheet">
 		<strong>Nothing marked important</strong>
 		Drag a conversation from Home onto Important in the side bar, or press i while reading it.
+		<p><a class="btn" href="/">Go to Home</a></p>
 	</div>
 {:else}
 	<SelectAll

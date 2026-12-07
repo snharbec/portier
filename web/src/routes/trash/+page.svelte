@@ -4,6 +4,7 @@
 	import { app } from '#lib/app.svelte.ts';
 	import SelectAll from '#lib/components/SelectAll.svelte';
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
+	import ListSkeleton from '#lib/components/ListSkeleton.svelte';
 	import ThreadList from '#lib/components/ThreadList.svelte';
 	import { createSelection } from '#lib/selection.svelte.ts';
 	import { createThreadList } from '#lib/threads.svelte.ts';
@@ -33,11 +34,12 @@
 {#if list.error}
 	<p class="error" role="alert">{list.error}</p>
 {:else if list.threads === null}
-	<p class="empty" aria-busy="true">Loading</p>
+	<ListSkeleton />
 {:else if threads.length === 0}
 	<div class="empty sheet">
 		<strong>The Trash is empty</strong>
 		Mail you move to the Trash is listed here.
+		<p><a class="btn" href="/">Go to Home</a></p>
 	</div>
 {:else}
 	<SelectAll

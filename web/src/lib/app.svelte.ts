@@ -199,7 +199,6 @@ export const categoryNames: Record<Category, string> = {
 	junk: 'Junk'
 };
 
-/** Starts a draft and returns the composer path for it. */
 /** Forwards one mail to the address saved under Settings, Forwarding; it can be undone briefly. */
 export async function forwardToSaved(messageId: number) {
 	try {
@@ -210,10 +209,20 @@ export async function forwardToSaved(messageId: number) {
 	}
 }
 
+/** Starts a draft and returns the composer path for it. */
 export async function startDraft(kind: string, sourceMessage?: number, to?: string): Promise<string> {
 	const { id } = await api.post<{ id: number }>('/drafts', { kind, source_message: sourceMessage, to: to ?? '' });
 	rememberDraftReturn(id);
 	return `/compose/${id}`;
+}
+
+/** Opens the composer on a new, empty mail; a failure shows as a notice. */
+export async function writeNew() {
+	try {
+		goto(await startDraft('new'));
+	} catch (e) {
+		notify((e as Error).message);
+	}
 }
 
 /** Notes the page a draft is opened from, for `draftReturnPath`. */
