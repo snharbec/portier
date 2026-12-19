@@ -2,15 +2,21 @@
 	import '../app.css';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { app, loadSession, logout, notify, refreshAll, startDraft, undoLast } from '#lib/app.svelte.ts';
+	import { app, draftWindow, loadSession, logout, notify, refreshAll, writeNew, undoLast } from '#lib/app.svelte.ts';
+	import DraftWindow from '#lib/components/DraftWindow.svelte';
 	import type { SavedSearch } from '#lib/api.ts';
 	import KeyHelp from '#lib/components/KeyHelp.svelte';
+	import CommandPalette from '#lib/components/CommandPalette.svelte';
+	import { commands, type Command } from '#lib/commands.svelte.ts';
 	import Login from '#lib/components/Login.svelte';
+	import LayoutMenu from '#lib/components/LayoutMenu.svelte';
+	import { changeLayout, layout } from '#lib/layout.svelte.ts';
 	import ThreadView from '#lib/components/ThreadView.svelte';
 	import { carriesMail, dropOn, dropTargets } from '#lib/drag.ts';
 	import { fullDate } from '#lib/format.ts';
-	import { runSearch, search } from '#lib/search.svelte.ts';
-	import { onMount } from 'svelte';
+	import { runSearch, scheduleSearch, search } from '#lib/search.svelte.ts';
+	import SearchFilters from '#lib/components/SearchFilters.svelte';
+	import { onMount, tick } from 'svelte';
 
 	let { children } = $props();
 	let menuOpen = $state(false);
@@ -104,26 +110,35 @@
 		document.documentElement.style.setProperty('--tabs', `${tabsShown ? tabsHeight : 0}px`);
 	});
 
+	async function focusSearch(withFilters = false) {
+		if (phone) searchOpen = true;
+		await tick();
+		if (withFilters) filters?.show();
+		else {
+			searchField?.focus();
+			searchField?.select();
+		}
+	}
+
 	function toggleSearch() {
-		searchOpen = !searchOpen;
-		if (searchOpen) setTimeout(() => searchField?.focus());
+		if (searchOpen && page.url.pathname !== '/search') searchOpen = false;
+		else focusSearch();
 	}
 
 	let searchField: HTMLInputElement | undefined = $state();
-	let searchTimer: ReturnType<typeof setTimeout> | undefined;
+	let filters = $state<ReturnType<typeof SearchFilters>>();
 
 	/** Typing searches after a short pause and shows the results page. */
 	function searchTyped() {
-		clearTimeout(searchTimer);
-		searchTimer = setTimeout(runSearch, 250);
-		if (page.url.pathname !== '/search') goto('/search', { reset: false });
+		scheduleSearch();
+		if (page.url.pathname !== '/search' || page.url.search) goto('/search', { reset: false });
 	}
 
-	function searchSubmitted(event: SubmitEvent) {
-		event.preventDefault();
-		clearTimeout(searchTimer);
+	function applySearch(query: string) {
+		searchOpen = false;
+		search.query = query;
 		runSearch();
-		if (page.url.pathname !== '/search') goto('/search', { reset: false });
+		if (page.url.pathname !== '/search' || page.url.search) goto('/search', { reset: false });
 	}
 
 	const searchIcon = 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20';
@@ -137,7 +152,6 @@
 	function openSaved(saved: SavedSearch) {
 		menuOpen = false;
 		search.query = saved.query;
-		clearTimeout(searchTimer);
 		runSearch();
 	}
 
@@ -145,6 +159,8 @@
 	const SPLIT_KEY = 'emscreen.split';
 	const listPages = ['/', '/important', '/delayed', '/feed', '/archive', '/sent', '/junk', '/trash', '/search'];
 	let roomy = $state(false);
+	let phone = $state(false);
+	let explicitSplit = false;
 	/** Height of the top bar, which differs between wide and narrow windows. */
 	let barHeight = $state(57);
 
@@ -153,26 +169,41 @@
 			const stored = localStorage.getItem(SPLIT_KEY);
 			// '1' is what earlier versions stored for the only split there was.
 			app.split = stored === 'below' ? 'below' : stored === 'beside' || stored === '1' ? 'beside' : 'off';
+			explicitSplit = stored !== null;
 		} catch {
 			// No storage: the choice lasts until the page is reloaded.
 		}
 		// A list and a mail side by side need about 900 px; a narrower window stacks them instead.
 		const wide = window.matchMedia('(min-width: 56rem)');
-		const update = () => (roomy = wide.matches);
+		const narrow = window.matchMedia('(max-width: 44rem)');
+		const update = () => {
+			roomy = wide.matches;
+			phone = narrow.matches;
+			if (!explicitSplit) app.split = roomy ? 'beside' : 'off';
+		};
 		update();
 		wide.addEventListener('change', update);
-		return () => wide.removeEventListener('change', update);
+		narrow.addEventListener('change', update);
+		return () => {
+			wide.removeEventListener('change', update);
+			narrow.removeEventListener('change', update);
+		};
 	});
 
+	const onList = $derived(listPages.includes(page.url.pathname));
 	$effect(() => {
-		app.splitActive = app.split !== 'off' && listPages.includes(page.url.pathname);
+		app.splitActive = !phone && app.split !== 'off' && onList;
+		const opened = page.url.searchParams.get('open');
+		if (onList && (phone || (!roomy && !explicitSplit)) && opened && /^\d+$/.test(opened)) {
+			goto(`/thread/${opened}`, { replace: true });
+		}
 	});
 	const stacked = $derived(app.split === 'below' || !roomy);
 	const openId = $derived(app.splitActive ? page.url.searchParams.get('open') : null);
 	let pane: HTMLElement | undefined = $state();
 
-	/** The mail area only takes room while a mail is open; without one the list has the page. */
-	const showPane = $derived(app.splitActive && openId !== null);
+	// Keep the desktop list stable when opening or closing mail. Never auto-open an unseen message.
+	const showPane = $derived(app.splitActive && (openId !== null || (!stacked && app.accounts.length > 0 && page.url.pathname !== '/search')));
 
 	// Another mail starts at its top, and its row stays in view when the list gives up room for it.
 	$effect(() => {
@@ -206,9 +237,10 @@
 		else window.scrollBy({ top: step * (window.innerHeight - barHeight) * 0.9 });
 	}
 
-	/** Choosing the split that is on turns it off again. */
-	function chooseSplit(choice: 'beside' | 'below') {
-		app.split = app.split === choice ? 'off' : choice;
+	function chooseSplit(choice: typeof app.split) {
+		explicitSplit = true;
+		app.split = choice;
+		if (choice === 'off' && openId) goto(page.url.pathname, { replace: true, reset: false });
 		try {
 			localStorage.setItem(SPLIT_KEY, app.split);
 		} catch {
@@ -218,7 +250,7 @@
 
 	// ---- The divider between list and mail, dragged to give either more room ----
 	const SIZE_KEY = 'emscreen.split.size';
-	const DEFAULT_SIZE = { width: 432, share: 0.4 };
+	const DEFAULT_SIZE = { width: 390, share: 0.4 };
 	/** Width of the list beside the mail in pixels; share of the height it takes above the mail. */
 	let size = $state({ ...DEFAULT_SIZE });
 	let mainElement: HTMLElement | undefined = $state();
@@ -315,9 +347,7 @@
 		dropOn(href, event);
 	}
 
-	async function write() {
-		goto(await startDraft('new'));
-	}
+	const writeLabel = $derived(draftWindow.id === null ? 'New mail' : 'Resume draft');
 
 	/** Asks the server for everything again: counts, accounts, settings, and the open view. */
 	async function reload() {
@@ -332,12 +362,40 @@
 		}
 	}
 
+	let palette = $state<ReturnType<typeof CommandPalette>>();
+	const paletteItems = $derived.by((): Command[] => [
+		{ group: 'Mail', label: writeLabel, key: 'C', run: writeNew },
+		{ group: 'Mail', label: 'Search mail', key: '/', run: () => focusSearch() },
+		{ group: 'Mail', label: 'Add search filters', run: () => focusSearch(true) },
+		...commands.reader,
+		...(app.undo ? [{ group: 'Mail', label: 'Undo last action', key: 'Ctrl Z', run: undoLast }] : []),
+		...places.map((p) => ({ group: 'Go to', label: p.label, key: keyLabel(p.key), run: () => goto(p.href) })),
+		...app.searches.map((saved) => ({ group: 'Saved search', label: saved.name, run: () => applySearch(saved.query) })),
+		...[
+			['Mail accounts', 'accounts'], ['Senders and groups', 'senders'], ['Templates', 'templates'],
+			['Appearance and themes', 'look'], ['Forwarding', 'forward'], ['Offline mail', 'device'], ['Password', 'password']
+		].map(([label, section]) => ({ group: 'Settings', label, run: () => goto('/settings#' + section) })),
+		{ group: 'Help', label: 'Keyboard shortcuts', key: '?', run: () => keyHelp?.toggle() }
+	]);
+
+	function openPalette() {
+		menuOpen = false;
+		palette?.show();
+	}
+
 	function onkeydown(event: KeyboardEvent) {
 		const target = event.target as HTMLElement;
 		const typing = target.closest('input, textarea, select, [contenteditable="true"]');
+		if (event.defaultPrevented || event.isComposing) return;
+		// Dialogs, open popovers and the inline composer own their keyboard input.
+		if (document.querySelector('dialog[open], :popover-open') || target.closest('.composer, .tools.more')) return;
+		if (app.user && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
+			event.key.toLowerCase() === 'k' && (!typing || target === searchField)) {
+			event.preventDefault();
+			if (!event.repeat) openPalette();
+			return;
+		}
 		if (event.key === 'Escape') menuOpen = searchOpen = false;
-		// An open dialog (the attachment viewer) owns the keyboard.
-		if (document.querySelector('dialog[open]')) return;
 		// From the search field, the arrows step into the results below it.
 		if (target === searchField && (event.key === 'ArrowDown' || event.key === 'ArrowUp') && app.user) {
 			if (!event.metaKey && !event.ctrlKey && !event.altKey && stepRow(event.key === 'ArrowDown' ? 1 : -1)) {
@@ -366,11 +424,10 @@
 		else if (event.key === '1') goto('/');
 		else if (event.key === '3') goto('/feed');
 		else if (event.key === '?') keyHelp?.toggle();
-		else if (event.key === 'c') write();
+		else if (event.key === 'c') writeNew();
 		else if (event.key === '/') {
 			event.preventDefault();
-			searchField?.focus();
-			searchField?.select();
+			focusSearch();
 		} else if (event.key === 'm') menuOpen = !menuOpen;
 		else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			// The divider of the split view uses the arrows itself.
@@ -403,7 +460,8 @@
 {:else if !app.user}
 	<Login />
 {:else}
-	<header bind:offsetHeight={barHeight}>
+	<button class="skip" onclick={() => mainElement?.focus()}>Skip to main content</button>
+	<header bind:offsetHeight={barHeight} class:collapsed={layout.collapsed} style:--header-height="{barHeight}px">
 		{#if app.storedSince}
 			<p class="stored" role="status">
 				<strong>The server cannot be reached.</strong>
@@ -412,26 +470,31 @@
 			</p>
 		{/if}
 		<div class="bar column" class:scrolled>
-			<button class="btn primary write" onclick={write}>Write</button>
+			<div class="brand">
+				<a href="/"><img src="/favicon.svg" alt="" width="28" height="28" />Portier</a>
+				<button class="toggle" aria-label={layout.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+					aria-expanded={!layout.collapsed} aria-controls="sidebar" onclick={() => changeLayout({ collapsed: !layout.collapsed })}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM10 5v14M6 9h1M6 12h1" /></svg>
+				</button>
+			</div>
+			<button class="btn primary write" onclick={writeNew} disabled={draftWindow.starting}>{writeLabel}</button>
 			<button class="place" onclick={() => (menuOpen = !menuOpen)} aria-expanded={menuOpen} aria-controls="places">
-				{here}
+				<span class="current">{here}</span>
+				<span class="wordmark"><img src="/favicon.svg" alt="" width="24" height="24" />Portier</span>
 				<svg width="12" height="8" viewBox="0 0 12 8" aria-hidden="true"
 					><path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg
 				>
 			</button>
-			<form class="search" class:open={searching} role="search" onsubmit={searchSubmitted}>
-				<input
-					type="search"
-					bind:this={searchField}
-					bind:value={search.query}
-					oninput={searchTyped}
-					placeholder="Search mail, e.g. hallo from:carsten"
-					aria-label="Search mail"
-					autocomplete="off"
-					spellcheck="false"
-				/>
-			</form>
-			<div class="view" role="group" aria-label="Split view">
+			<div class="search" class:open={searching}>
+				<form role="search" onsubmit={(event) => { event.preventDefault(); applySearch(search.query); }}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d={searchIcon} /></svg>
+					<input type="search" bind:this={searchField} bind:value={search.query} oninput={searchTyped}
+						placeholder="Search mail" aria-label="Search mail" autocomplete="off" spellcheck="false" />
+					{#if !search.query}<kbd>/</kbd>{/if}
+				</form>
+				<SearchFilters bind:this={filters} apply={applySearch} />
+			</div>
+			<div class="view" role="group" aria-label="Mail controls">
 				{#if app.stepper}
 					<button class="step" onclick={app.stepper.previous} disabled={!app.stepper.hasPrevious} aria-label="Previous mail">
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
@@ -440,6 +503,9 @@
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
 					</button>
 				{/if}
+				<button class="commands" onclick={openPalette} aria-label="Command palette" aria-haspopup="dialog" title="Command palette (Ctrl or Cmd + K)">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l6 6-6 6M13 18h7" /></svg>
+				</button>
 				<button class="find" onclick={toggleSearch} aria-expanded={searching} aria-label="Search mail">
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d={searchIcon} /></svg>
 				</button>
@@ -454,23 +520,7 @@
 						><path d="M23 4v6h-6M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></svg
 					>
 				</button>
-				<span>Split</span>
-				<button
-					aria-pressed={app.split === 'beside'}
-					onclick={() => chooseSplit('beside')}
-					title="Show the opened mail beside the list"
-					aria-label="Mail beside the list"
-				>
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM10 5v14" /></svg>
-				</button>
-				<button
-					aria-pressed={app.split === 'below'}
-					onclick={() => chooseSplit('below')}
-					title="Show the opened mail below the list"
-					aria-label="Mail below the list"
-				>
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 11h16" /></svg>
-				</button>
+				{#if onList}<LayoutMenu choose={chooseSplit} />{/if}
 			</div>
 		</div>
 	</header>
@@ -514,7 +564,7 @@
 		</nav>
 	{/if}
 	{#if tabsShown && !page.url.pathname.startsWith('/settings')}
-		<button class="fab" onclick={write} aria-label="Write a mail">
+		<button class="fab" onclick={writeNew} disabled={draftWindow.starting} aria-label={writeLabel}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5zM14.5 6l3 3" /></svg>
 		</button>
 	{/if}
@@ -538,13 +588,19 @@
 			</button>
 		</nav>
 	{/if}
-	<nav class="rail" aria-label="Places" style="--bar: {barHeight}px">
+	<nav class="rail" id="sidebar" class:collapsed={layout.collapsed} aria-label="Places" style="--bar: {barHeight}px">
+		<button class="btn primary compose" onclick={writeNew} disabled={draftWindow.starting} aria-label={writeLabel} title="{writeLabel} (c)">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+			<span>{writeLabel}</span><kbd>c</kbd>
+		</button>
 		<ul>
 			{#each places as place, index}
-				<li class:gap={startsGroup(index)}>
+				<li class:gap={startsGroup(index) && place.group >= 4}>
 					<a
 						href={place.href}
 						aria-current={place.href === page.url.pathname ? 'page' : undefined}
+						title={place.label}
+						aria-label={layout.collapsed ? place.label : undefined}
 						class:drop={dropAt === place.href}
 						ondragover={(event) => dragover(event, place.href)}
 						ondragleave={() => (dropAt = null)}
@@ -564,7 +620,8 @@
 					<li>
 						<a
 							href="/search"
-							title={saved.query}
+							title={layout.collapsed ? saved.name : saved.query}
+							aria-label={layout.collapsed ? saved.name : undefined}
 							aria-current={showing(saved) ? 'page' : undefined}
 							onclick={() => openSaved(saved)}
 						>
@@ -582,7 +639,7 @@
 			<button class="btn small quiet keys" onclick={() => keyHelp?.toggle()}>Keyboard shortcuts <kbd>?</kbd></button>
 		</p>
 	</nav>
-	<main class="column" class:split={showPane} class:stacked={showPane && stacked}
+	<main tabindex="-1" class="column" class:split={showPane} class:stacked={showPane && stacked}
 		class:dragging
 		bind:this={mainElement}
 		bind:clientWidth={mainWidth}
@@ -592,7 +649,7 @@
 		{#if app.splitActive}
 			<div class="list">{@render children()}</div>
 		{/if}
-		{#if showPane && openId}
+		{#if showPane}
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 			<div
 				class="divider"
@@ -610,16 +667,28 @@
 				ondblclick={dividerReset}
 			></div>
 			<div class="pane" bind:this={pane}>
-				{#key openId}
-					<ThreadView id={openId} embedded />
-				{/key}
+				{#if openId}
+					{#key openId}
+						<ThreadView id={openId} embedded />
+					{/key}
+				{:else}
+					<div class="welcome">
+						<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 12h36v25H6zM6 13l18 14 18-14" /></svg>
+						<h2>Select a conversation</h2>
+						<p class="keys">Use <kbd>↑</kbd> <kbd>↓</kbd> to read your mail or <kbd>?</kbd> for shortcuts.</p>
+					</div>
+				{/if}
 			</div>
 		{/if}
 		{#if !app.splitActive}
 			{@render children()}
 		{/if}
 	</main>
+	{#if draftWindow.id !== null}
+		{#key draftWindow.id}<DraftWindow id={String(draftWindow.id)} />{/key}
+	{/if}
 	<KeyHelp bind:this={keyHelp} />
+	<CommandPalette bind:this={palette} items={paletteItems} />
 	{#if app.notice}
 		<div class="toast" role="status">
 			{app.notice}
@@ -631,6 +700,19 @@
 {/if}
 
 <style>
+	.skip {
+		position: fixed;
+		top: calc(0.5rem + env(safe-area-inset-top));
+		left: 0.75rem;
+		transform: translateY(-200%);
+		z-index: var(--z-popover);
+		padding: 0.65rem 1rem;
+		background: var(--surface);
+		color: var(--important);
+		border-radius: var(--control-radius);
+	}
+	.skip:focus { transform: none; }
+	main:focus-visible { outline-offset: -2px; }
 	.stored {
 		margin: 0;
 		padding: 0.45rem 1rem;
@@ -653,8 +735,7 @@
 		z-index: var(--z-header);
 		/* Below the status bar of a phone, whose colour this bar gives (see app.html). */
 		padding-top: env(safe-area-inset-top);
-		background: color-mix(in srgb, var(--paper) 88%, transparent);
-		backdrop-filter: blur(8px);
+		background: var(--surface);
 		border-bottom: 1px solid var(--line);
 	}
 	.bar {
@@ -674,30 +755,58 @@
 	.bar > :last-child {
 		justify-self: end;
 	}
-	.search {
-		width: min(26rem, 100%);
+	.brand, .wordmark { display: none; }
+	.brand a, .toggle {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		text-decoration: none;
+		font: 750 1.28rem var(--display);
+		letter-spacing: -0.04em;
 	}
-	/* Wide windows have the side bar: the menu button would only repeat it, so the top bar is
-	   Write above the side bar and the search field above the content. */
+	.toggle {
+		background: none;
+		border: 0;
+		cursor: pointer;
+		border-radius: var(--control-radius);
+		padding: 0.4rem;
+	}
+	.toggle:hover { background: var(--hover); }
+	.toggle svg, .search svg {
+		width: 1.2rem;
+		height: 1.2rem;
+		stroke: var(--ink-soft);
+		stroke-width: 1.7;
+		stroke-linejoin: round;
+		fill: none;
+	}
+	.search {
+		position: relative;
+		width: min(24rem, 35vw);
+	}
+	.search svg, .search kbd {
+		position: absolute;
+		top: 50%;
+		transform: translateY(-50%);
+		pointer-events: none;
+	}
+	.search svg { left: 0.7rem; }
+	.search kbd { right: 2.55rem; background: var(--surface); }
 	@media (min-width: 69rem) {
-		.bar {
-			grid-template-columns: 11.75rem 1fr auto;
-		}
-		.bar .place {
-			display: none;
-		}
-		.bar .search {
-			justify-self: start;
-			width: min(40rem, 100%);
-		}
+		.bar { grid-template-columns: 13.25rem 1fr auto; }
+		.brand { display: flex; justify-content: space-between; width: calc(100% - 1rem); }
+		.bar .place, .bar .write, .collapsed .brand a { display: none; }
+		.collapsed .bar { grid-template-columns: 3.25rem 1fr auto; }
+		.bar .search { width: min(38rem, 100%); }
 	}
 	.search input {
 		width: 100%;
-		padding: 0.45rem 0.95rem;
+		padding: 0.45rem 2.35rem;
 		border: 1px solid var(--line);
-		border-radius: 999px;
-		background: var(--surface);
+		border-radius: var(--control-radius);
+		background: var(--paper);
 	}
+	.search input:focus { background: var(--surface); }
 	.view button.find,
 	.view button.step,
 	.fab,
@@ -708,7 +817,6 @@
 	   the bottom where the thumb is, the full list of them comes up from there as a sheet. */
 	@media (max-width: 44rem) {
 		.bar {
-			grid-template-columns: auto 1fr auto;
 			row-gap: 0.5rem;
 			padding: 0.45rem 0;
 		}
@@ -727,25 +835,24 @@
 		.search.open {
 			display: block;
 		}
-		/* Writing is the round button above the bar at the bottom, and the list of places is
-		   under More there: the top bar holds the title, which comes in once the page's own big
-		   title has scrolled away, and search. */
+		/* The current page replaces the wordmark as its heading scrolls out of view. */
 		.bar .write {
 			display: none;
 		}
 		.bar {
-			grid-template-columns: 1fr auto;
+			grid-template-columns: minmax(0, 1fr) auto;
 			min-height: 3.1rem;
 		}
 		.bar .place {
-			pointer-events: none;
 			padding-inline: 0;
 			font-size: 1.05rem;
-			opacity: 0;
-			transition: opacity 0.15s;
 		}
-		.bar.scrolled .place {
-			opacity: 1;
+		.bar:not(.scrolled) .current { display: none; }
+		.bar:not(.scrolled) .wordmark {
+			display: flex;
+			align-items: center;
+			gap: 0.5rem;
+			font: 750 1.2rem var(--display);
 		}
 		.bar .place svg {
 			display: none;
@@ -767,11 +874,9 @@
 		.view button.step:disabled {
 			opacity: 0.35;
 		}
-		/* A list and a mail side by side do not fit a phone. */
-		.view span,
-		.view button[aria-pressed] {
-			display: none;
-		}
+		.search input { font-size: 1rem; }
+		.bar .view { gap: 0; }
+		.bar .view button { width: 2.4rem; }
 		.view button.find {
 			display: grid;
 		}
@@ -793,7 +898,7 @@
 			padding: 0.3rem 0.5rem 0.6rem;
 			border-radius: 18px 18px 0 0;
 			border-bottom: 0;
-			box-shadow: 0 -18px 40px -18px color-mix(in srgb, var(--ink) 55%, transparent);
+			box-shadow: var(--shadow);
 		}
 		.sheet-head {
 			display: flex;
@@ -852,7 +957,7 @@
 			stroke-linecap: round;
 		}
 		/* Selecting mail brings its own bar to the bottom; the button would sit on it. */
-		:global(html:has(.bar[role='toolbar'])) .fab {
+		:global(html:has(.bar[role='toolbar'], [data-screening-undo])) .fab {
 			display: none;
 		}
 	}
@@ -975,7 +1080,7 @@
 		inset: 0;
 		z-index: var(--z-scrim);
 		border: 0;
-		background: color-mix(in srgb, var(--ink) 25%, transparent);
+		background: var(--scrim);
 	}
 	/* Below the top bar, and never longer than the window: what does not fit scrolls inside it. */
 	#places {
@@ -994,7 +1099,7 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		pointer-events: auto;
-		box-shadow: 0 18px 40px -18px color-mix(in srgb, var(--ink) 55%, transparent);
+		box-shadow: var(--shadow);
 	}
 	/* The heading with its Close button belongs to the sheet of a phone. */
 	@media (min-width: 44.01rem) {
@@ -1071,19 +1176,30 @@
 	}
 	@media (min-width: 69rem) {
 		.rail {
-			display: block;
+			display: flex;
+			flex-direction: column;
 			position: fixed;
-			/* Below the bar, however tall it is (it grows by the notice about kept mail). */
-			top: calc(var(--bar, 57px) + 1.95rem);
-			left: 1.25rem;
-			width: 10.5rem;
-			max-height: calc(100dvh - var(--bar, 57px) - 2.95rem);
+			inset: var(--bar) auto 0 0;
+			width: 14rem;
+			padding: 1rem 0.75rem;
+			border-right: 1px solid var(--line);
 			overflow-y: auto;
 		}
-		main {
-			width: auto;
-			margin: 0 1.25rem 0 13rem;
+		.rail .compose {
+			min-height: 2.375rem;
+			padding-inline: 0.65rem;
+			gap: 0.6rem;
+			margin-bottom: 1rem;
 		}
+		.compose kbd { margin-left: auto; color: inherit; border-color: currentColor; }
+		.rail.collapsed { width: 4rem; padding-inline: 0.55rem; }
+		.rail.collapsed :is(.name, .badge, .who, h2, .compose span, kbd) { display: none; }
+		.rail.collapsed a, .rail.collapsed .compose { padding-inline: 0; justify-content: center; }
+		main { width: auto; margin: 0 var(--gutter) 0 calc(14rem + var(--gutter)); }
+		.rail.collapsed + main { margin-left: calc(4rem + var(--gutter)); }
+		main.split { margin: 0 0 0 14rem; }
+		.rail.collapsed + main.split { margin-left: 4rem; }
+		main.split .list { padding-left: 1rem; }
 	}
 	.rail h2 {
 		margin: 1.1rem 0 0.3rem 0.75rem;
@@ -1105,8 +1221,8 @@
 	.rail .who {
 		display: grid;
 		gap: 0.2rem;
-		margin: 1.2rem 0 0;
-		padding: 0.8rem 0.75rem 0;
+		margin: auto 0 0;
+		padding: 1rem 0.75rem 0;
 		border-top: 1px solid var(--line);
 		font-size: 0.85rem;
 		color: var(--ink-soft);
@@ -1131,11 +1247,11 @@
 		display: flex;
 		align-items: center;
 		gap: 0.6rem;
-		padding: 0.4rem 0.75rem;
-		border-radius: 999px;
+		padding: 0.45rem 0.75rem;
+		border-radius: var(--control-radius);
 		text-decoration: none;
-		font-weight: 600;
-		color: var(--ink-soft);
+		font-weight: 520;
+		color: var(--ink);
 	}
 	.rail svg {
 		flex: none;
@@ -1160,10 +1276,12 @@
 		box-shadow: none;
 	}
 	.rail a[aria-current='page'] {
-		color: var(--ink);
-		background: var(--surface);
-		box-shadow: inset 0 0 0 1px var(--line);
+		color: var(--important);
+		background: var(--highlight);
+		font-weight: 700;
 	}
+	.rail .badge:not(.quiet) { background: none; color: var(--important); padding: 0; }
+	.rail ul { margin-bottom: 0.85rem; }
 	main {
 		padding-bottom: calc(5rem + var(--tabs, 0px));
 	}
@@ -1184,7 +1302,34 @@
 		overflow-y: auto;
 		padding-bottom: 2rem;
 	}
+	main.split .pane {
+		background: var(--surface);
+		padding-inline: clamp(1rem, 2vw, 2rem);
+		container: reader / inline-size;
+	}
+	.welcome {
+		display: grid;
+		justify-items: center;
+		align-content: center;
+		min-height: 100%;
+		text-align: center;
+		color: var(--ink-soft);
+	}
+	.welcome svg {
+		width: 3rem;
+		padding: 0.6rem;
+		border-radius: 14px;
+		background: var(--highlight);
+		color: var(--important);
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2.5;
+		stroke-linejoin: round;
+		margin-bottom: 1rem;
+	}
+	.welcome h2 { color: var(--ink); }
 	main.split .list {
+		--section-top: 0px;
 		padding-right: 0.25rem;
 		/* Page parts measure this column now, not the whole window. */
 		container: column / inline-size;
@@ -1192,7 +1337,8 @@
 	/* The line between the two parts; dragging it resizes them. */
 	.divider {
 		position: relative;
-		width: 1.5rem;
+		width: 1rem;
+		background: linear-gradient(to right, transparent 50%, var(--surface) 50%);
 		cursor: col-resize;
 		touch-action: none;
 	}
@@ -1233,6 +1379,7 @@
 	main.split.stacked .divider {
 		width: auto;
 		height: 1.25rem;
+		background: linear-gradient(transparent 50%, var(--surface) 50%);
 		cursor: row-resize;
 	}
 	main.split.stacked .divider::before {
@@ -1251,23 +1398,18 @@
 		font-weight: 600;
 		color: var(--ink-soft);
 	}
-	.view span {
-		margin-right: 0.3rem;
-	}
 	.view button {
 		display: grid;
 		place-items: center;
-		width: 2.1rem;
-		height: 2.1rem;
-		border: 1px solid var(--line);
-		border-radius: 9px;
-		background: var(--surface);
-		color: var(--ink);
+		width: var(--control);
+		height: var(--control);
+		border: 0;
+		border-radius: var(--control-radius);
+		background: none;
+		color: var(--ink-soft);
 		cursor: pointer;
 	}
-	.view button:hover {
-		border-color: var(--ink-soft);
-	}
+	.view button:hover { background: var(--hover); }
 	.view svg {
 		width: 1.15rem;
 		height: 1.15rem;
@@ -1276,12 +1418,6 @@
 		stroke-width: 1.8;
 		stroke-linejoin: round;
 	}
-	.view button[aria-pressed='true'] {
-		background: var(--ink);
-		border-color: var(--ink);
-		color: var(--paper);
-	}
-	/* The refresh button stands a little apart from the Split choices. */
 	.view button.again {
 		margin-right: 0.5rem;
 	}
@@ -1314,13 +1450,15 @@
 		bottom: calc(1rem + var(--tabs, 0px) + var(--mailbar, 0px));
 		transform: translateX(-50%);
 		z-index: var(--z-toast);
-		max-width: calc(100vw - 2rem);
+		width: max-content;
+		max-width: min(36rem, 100vw - 2rem);
+		overflow-wrap: anywhere;
 		padding: 0.6rem 1.2rem;
-		border-radius: 999px;
+		border-radius: var(--radius);
 		background: var(--ink);
 		color: var(--paper);
 		font-weight: 600;
-		box-shadow: 0 18px 40px -18px color-mix(in srgb, var(--ink) 70%, transparent);
+		box-shadow: var(--shadow);
 		display: flex;
 		align-items: center;
 		gap: 0.9rem;
@@ -1343,6 +1481,10 @@
 		.undo .key {
 			display: none;
 		}
+	}
+	main:has(:global([data-screening-undo])) ~ .toast {
+		top: calc(env(safe-area-inset-top) + 4rem);
+		bottom: auto;
 	}
 	/* A phone: the notice at the bottom keeps clear of the round Write button. */
 	@media (max-width: 44rem) {

@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import { app } from '#lib/app.svelte.ts';
+	import { changeLayout, layout } from '#lib/layout.svelte.ts';
 	import SelectAll from '#lib/components/SelectAll.svelte';
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
 	import ListSkeleton from '#lib/components/ListSkeleton.svelte';
@@ -31,6 +32,7 @@
 	<p>Newsletters and updates from senders you filed here.</p>
 	{#if threads.length || list.unseenOnly}
 		<p class="tools">
+			<button class="btn small" aria-pressed={layout.newsletters} onclick={() => changeLayout({ newsletters: !layout.newsletters })}>Cards</button>
 			<button class="btn small" aria-pressed={list.unseenOnly} onclick={narrow}>Unseen only</button>
 			{#if threads.length}<a class="btn small" href="/read/feed">Read all<span class="wide"> on one page</span></a>{/if}
 		</p>
@@ -61,7 +63,7 @@
 		onall={() => selection.set(threads.map((t) => t.id))}
 		onnone={selection.clear}
 	/>
-	<ThreadList {threads} {selection} />
+	<ThreadList {threads} {selection} newsletters={layout.newsletters} />
 	{#if list.more}
 		<p class="older">
 			<button class="btn" disabled={list.busy} onclick={list.older}>Show older conversations</button>
@@ -79,6 +81,11 @@
 />
 
 <style>
+	@container column (max-width: 36rem) {
+		.page-head { display: block; }
+		.page-head p.tools { margin-top: 0.6rem; justify-content: flex-start; }
+		.tools .wide { display: none; }
+	}
 	.older {
 		margin: 1rem 0 0;
 		text-align: center;

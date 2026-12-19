@@ -7,6 +7,11 @@ Screener until you put them in one of three places:
 - **Nice to know**: newsletters and updates, kept out of the way of Home
 - **Junk**: hidden, and moved to the Junk folder of the mail account
 
+The web Screener shows one sender at a time in **Focus**, or everyone waiting in **List**.
+Preview the latest message before deciding. Undo the latest choice with **Undo** or
+`Ctrl+Z` (`Cmd+Z` on Mac) within four seconds, before choosing another sender or leaving
+the Screener. Only then does Portier apply the decision, including any automatic forwarding.
+
 **Automatic archive** (Settings, off by default) archives seen conversations of Home once
 their newest mail is older than a number of weeks you choose. Unseen, Important and delayed
 conversations and the other lists are left alone. It is checked hourly.
@@ -56,11 +61,28 @@ plainly, or with `note:`.
 list and returns at 7:00 (server time) on that day, unseen and at the top. A new mail in the
 conversation ends the delay early. Delays are kept in Portier only.
 
-**Split view** (two buttons in the top bar) shows the opened mail together with the mail list:
-beside it, or below it; while no mail is open the list has the whole page. It works on the
-mail lists and on search results. Each part scrolls on its own; drag the line between them to resize
-(double-click it for the usual size). Windows narrower than about 900 px have no
-room for the two side by side and stack them. The choice is kept per browser.
+**Layout** in the top bar lets you choose a list on its own or a reading pane beside or below
+it. Wide windows start with the pane beside the list. Nothing is marked as seen until you open
+it. Each part scrolls on its own; drag the line between them to resize (double-click it for the
+usual size). Narrow windows stack the panes and phones open mail on its own page. Layout also
+controls conversation density and sender pictures. These choices are kept per browser.
+
+On a computer, **Reply** opens a draft below the conversation. You can send it there, save it
+and close it, or discard it. **More** holds forwarding, notes, sender settings and export.
+
+**New mail** opens a floating window on a computer. Click its title to minimize it while you
+read other mail, and again to resume. On phones the draft opens on its own page. Pick contacts
+or groups in To, Cc or Bcc, or separate addresses with commas or semicolons. Click an address
+to edit it. Drop files into a draft or choose **Attach files**. **Save and close** keeps it in Drafts.
+
+In **Settings → Writing**, give each template a distinct first word. In the message body,
+type that word and press Space or Enter. For example, `thanks` inserts **Thanks for applying**.
+The first matching word expands once while composing; case does not matter. An exact name wins.
+If several names start with the same word and none matches exactly, use **Template** to pick one.
+Formatting and placeholders work as with manual insertion. Undo with `Ctrl+Z` or `Cmd+Z`.
+
+**Nice to know** opens as a collection of newsletter cards. Switch **Cards** off for the usual
+conversation list. Both views support selection, swipe actions and the reading pane.
 
 **Archive** files a mail away from any list or from the mail itself: it moves to the account's
 Archive folder on the server and shows in the Archive list.
@@ -71,9 +93,9 @@ opened one below the other. Junk is the exception: its mail is only opened one b
 Images that a mail loads from the internet are hidden until you choose "Show images". That choice
 is remembered for the sender; "Hide images and ask again" undoes it.
 
-The **Attachments** page shows every file received in the last four weeks from senders in
-Home and Nice to know, as a picture of its content: images as thumbnails, PDFs by their
-first page. Selecting one opens the document on the page, with a link to its email.
+The **Attachments** page shows the newest 500 files from Home and Nice to know in the selected
+period (four weeks by default). Filter by type, file name, sender or subject. Opening a file lets
+you step through the filtered results, download the original or open the email.
 
 In Home, Nice to know, Junk, Sent and the search results, "Select" above the list shows a
 checkbox on every mail (Escape or "Stop selecting" hides them again). Tick several mails and
@@ -347,7 +369,9 @@ turns summaries off.
 
 ## Search
 
-The field in the top bar searches subject, sender, recipients and text, and takes filters:
+The field in the top bar searches subject, sender, recipients and text. Use the filter button
+in the field to add criteria without typing operators. On the results page, click a filter to
+remove it, or **Clear filters** to keep only the search words. You can also type filters:
 
 | Filter | Finds |
 |---|---|
@@ -367,7 +391,7 @@ Values with spaces go in quotes: `from:"Carsten Meier"`. Days are counted in the
 Nice to know, Junk and Archive have an "Unseen only" switch that narrows the list to conversations
 with unseen mail; it is kept per browser and per list.
 
-In a mail list, the person icon at the end of a row shows all mail from that row's sender, as a
+In a mail list, the search icon at the end of a row shows all mail from that row's sender, as a
 `from:` search you can refine or save.
 
 Each result names the list it is found in (Home, Important, Delayed, Nice to know, Screener,
@@ -395,6 +419,10 @@ Settings has four colour themes (Harbour, Forest, Plum, Graphite), each light an
 system" follows the operating system. The choice is kept per browser.
 
 ## Keyboard
+
+Open the command palette with `Ctrl+K` (`Cmd+K` on Mac) or the **Command palette** button in the top bar.
+Type to find a mailbox, saved search, setting or action for the open conversation. Use the arrow
+keys and Enter to choose, or Escape to close.
 
 `?` shows all keyboard shortcuts. `c` write, `/` search field, `m` menu, `Shift+H` or `1` Home, `Shift+I` Important,
 `Shift+D` Delayed, `Shift+N` or `3` Nice to know, `2` Screener, `4` Attachments.

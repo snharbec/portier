@@ -189,7 +189,8 @@
 		border-radius: var(--radius);
 		background: var(--ink);
 		color: var(--paper);
-		box-shadow: 0 18px 40px -18px color-mix(in srgb, var(--ink) 70%, transparent);
+		box-shadow: var(--shadow);
+		--focus: var(--paper);
 	}
 	.summary,
 	.actions {

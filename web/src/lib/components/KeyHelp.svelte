@@ -12,6 +12,7 @@
 			title: 'Everywhere',
 			keys: [
 				[['?'], 'Show this list'],
+				[['Ctrl', 'K'], 'Command palette (Cmd K on Mac)'],
 				[['Ctrl', 'Z'], 'Undo the last action, for 4 seconds'],
 				[['c'], 'Write a mail'],
 				[['/'], 'Search'],
@@ -58,6 +59,8 @@
 			title: 'Writing a mail',
 			keys: [
 				[['Ctrl', 'Return'], 'Send the mail'],
+				[['Space'], 'After a template’s first word, insert it (also Enter)'],
+				[['Ctrl', 'Z'], 'Undo an insertion (Cmd Z on Mac)'],
 				[['↓'], 'Next suggested recipient (↑ previous)'],
 				[['Enter'], 'Take the picked recipient (also Tab)']
 			]
@@ -124,9 +127,6 @@
 		border-radius: var(--radius);
 		background: var(--surface);
 		color: var(--ink);
-	}
-	dialog::backdrop {
-		background: color-mix(in srgb, var(--ink) 45%, transparent);
 	}
 	.head {
 		display: flex;

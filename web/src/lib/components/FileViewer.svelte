@@ -26,6 +26,8 @@
 	let ratio = $state(1.414);
 	let error = $state('');
 	let loading = $state(false);
+	let actualSize = $state(false);
+	let imageFailed = $state(false);
 
 	const file = $derived(files[index]);
 	const pdf = $derived(pdfUrl(file, officePreviews));
@@ -50,6 +52,7 @@
 				if (stale) return void opened.loadingTask.destroy();
 				loaded = opened;
 				const first = (await opened.getPage(1)).getViewport({ scale: 1 });
+				if (stale) return;
 				ratio = first.height / first.width;
 				doc = opened;
 			})
@@ -83,12 +86,18 @@
 
 	function step(by: number) {
 		const next = index + by;
-		if (next >= 0 && next < files.length) index = next;
+		if (next < 0 || next >= files.length) return;
+		index = next;
+		actualSize = imageFailed = false;
+		pages?.scrollTo(0, 0);
 	}
 
 	function onkeydown(event: KeyboardEvent) {
-		if (event.key === 'ArrowLeft') step(-1);
-		else if (event.key === 'ArrowRight') step(1);
+		if (event.altKey || event.ctrlKey || event.metaKey) return;
+		if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+			event.preventDefault();
+			step(event.key === 'ArrowLeft' ? -1 : 1);
+		}
 	}
 
 	const whyNoPreview = $derived(
@@ -100,20 +109,22 @@
 
 <dialog bind:this={dialog} {onclose} {onkeydown} aria-label={file.filename}>
 	<header>
-		<div class="what">
+		<div class="what" aria-live="polite">
 			<strong>{file.filename}</strong>
 			<span class="muted">
 				{displayName(file.from_name, file.from_addr)}, {fullDate(file.date)}, {fileSize(file.size)}
 			</span>
 		</div>
 		{#if emailLink}<a class="btn small" href="/thread/{file.thread_id}">Open email</a>{/if}
-		<a class="btn small" href={downloadUrl(file)} download={file.filename}>Download</a>
-		<button class="btn small primary" onclick={() => dialog.close()}>Close</button>
+		<a class="btn small primary" href={downloadUrl(file)} download={file.filename}>Download</a>
+		<button class="btn small quiet" onclick={() => dialog.close()}>Close</button>
 	</header>
 
 	<div class="stage" bind:this={pages}>
-		{#if file.kind === 'image'}
-			<img src={imageUrl(file)} alt={file.filename} />
+		{#if file.kind === 'image' && !imageFailed}
+			{#key file}
+				<img class:actualSize src={imageUrl(file)} alt={file.filename} onerror={() => (imageFailed = true)} />
+			{/key}
 		{:else if doc}
 			{#key doc}
 				{#each { length: doc.numPages } as _, i}
@@ -127,16 +138,18 @@
 		{:else}
 			<div class="note">
 				<strong>No preview for {file.filename}</strong>
-				<p>{error || whyNoPreview}</p>
-				<a class="btn primary" href={downloadUrl(file)} download={file.filename}>Download the file</a>
+				<p>{imageFailed ? 'The image could not be loaded. You can still download the original.' : error || whyNoPreview}</p>
 			</div>
 		{/if}
 	</div>
 
 	<footer>
 		<button class="btn small" onclick={() => step(-1)} disabled={index === 0}>Previous</button>
-		<span class="muted">{index + 1} of {files.length}</span>
+		<span class="muted" role="status">{index + 1} of {files.length}</span>
 		<button class="btn small" onclick={() => step(1)} disabled={index === files.length - 1}>Next</button>
+		{#if file.kind === 'image' && !imageFailed}
+			<button class="btn small quiet" onclick={() => (actualSize = !actualSize)}>{actualSize ? 'Fit image' : 'Actual size'}</button>
+		{/if}
 	</footer>
 </dialog>
 
@@ -155,10 +168,8 @@
 	}
 	dialog[open] {
 		display: grid;
-		grid-template-rows: auto 1fr auto;
-	}
-	dialog::backdrop {
-		background: color-mix(in srgb, var(--ink) 55%, transparent);
+		grid-template-rows: auto minmax(0, 1fr) auto;
+		grid-template-columns: minmax(0, 1fr);
 	}
 	header,
 	footer {
@@ -175,7 +186,9 @@
 	footer {
 		border-top: 1px solid var(--line);
 		justify-content: center;
-		gap: 1rem;
+		flex-wrap: wrap;
+		gap: 0.6rem;
+		font-variant-numeric: tabular-nums;
 	}
 	.what {
 		display: grid;
@@ -193,14 +206,19 @@
 	}
 	.stage {
 		overflow: auto;
+		grid-template-columns: minmax(0, 1fr);
+		overscroll-behavior: contain;
 		padding: 1rem;
 		display: grid;
 		gap: 1rem;
 		align-content: start;
 		justify-items: center;
 	}
+	img.actualSize { max-width: none; max-height: none; justify-self: start; }
 	img {
 		max-width: 100%;
+		max-height: calc(100dvh - 12rem);
+		object-fit: contain;
 		height: auto;
 		border-radius: 6px;
 		background: #fff;
@@ -212,6 +230,8 @@
 	}
 	.note {
 		align-self: center;
+		overflow-wrap: anywhere;
+		min-width: 0;
 		text-align: center;
 		padding: 3rem 1rem;
 		color: var(--ink-soft);
@@ -219,5 +239,14 @@
 	.note strong {
 		font: 700 1.25rem var(--display);
 		color: var(--ink);
+	}
+	@media (max-width: 44rem) {
+		dialog { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
+		header, footer { gap: 0.35rem; padding: 0.55rem 0.75rem; }
+		header { padding-top: calc(0.55rem + env(safe-area-inset-top)); }
+		footer { padding-bottom: calc(0.55rem + env(safe-area-inset-bottom)); }
+		.what { flex-basis: 100%; }
+		.btn.small { padding-inline: 0.5rem; }
+		.stage { padding: 0.6rem; }
 	}
 </style>

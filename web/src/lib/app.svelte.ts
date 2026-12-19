@@ -57,6 +57,7 @@ setStoredHandler((since) => {
 });
 
 setUnauthorizedHandler(() => {
+	draftWindow.id = null;
 	setRequestToken('');
 	offlineUser(null);
 	app.user = null;
@@ -180,6 +181,11 @@ function connectEvents() {
 }
 
 export async function logout() {
+	if (draftWindow.id !== null) {
+		draftWindow.minimized = false;
+		notify('Save and close or discard your open draft before signing out.');
+		return;
+	}
 	await api.post('/logout');
 	await offlineUser(null);
 	events?.close();
@@ -190,7 +196,8 @@ export async function logout() {
 export async function classify(senderId: number, category: Category | null) {
 	await api.post(`/senders/${senderId}/category`, { category });
 	app.tick += 1;
-	await refreshCounts();
+	// A count refresh failure must not put a successfully screened sender back in the queue.
+	await refreshCounts().catch(() => notify('Could not refresh mailbox counts'));
 }
 
 export const categoryNames: Record<Category, string> = {
@@ -209,19 +216,44 @@ export async function forwardToSaved(messageId: number) {
 	}
 }
 
+/** One desktop writing window stays mounted across mailbox navigation. */
+export const draftWindow = $state({ id: null as number | null, minimized: false, starting: false });
+
+export async function createDraft(kind: string, sourceMessage?: number, to = '') {
+	const { id } = await api.post<{ id: number }>('/drafts', { kind, source_message: sourceMessage, to });
+	return id;
+}
+
 /** Starts a draft and returns the composer path for it. */
 export async function startDraft(kind: string, sourceMessage?: number, to?: string): Promise<string> {
-	const { id } = await api.post<{ id: number }>('/drafts', { kind, source_message: sourceMessage, to: to ?? '' });
+	const id = await createDraft(kind, sourceMessage, to);
 	rememberDraftReturn(id);
 	return `/compose/${id}`;
 }
 
 /** Opens the composer on a new, empty mail; a failure shows as a notice. */
 export async function writeNew() {
+	if (draftWindow.starting) return;
+	if (draftWindow.id !== null) {
+		draftWindow.minimized = false;
+		return;
+	}
+	draftWindow.starting = true;
+	const user = app.user?.id;
 	try {
-		goto(await startDraft('new'));
+		if (matchMedia('(max-width: 44rem)').matches) {
+			goto(await startDraft('new'));
+		} else {
+			const id = await createDraft('new');
+			if (user !== app.user?.id) return;
+			draftWindow.minimized = false;
+			draftWindow.id = id;
+			refreshCounts().catch(() => notify('Could not refresh mailbox counts'));
+		}
 	} catch (e) {
 		notify((e as Error).message);
+	} finally {
+		draftWindow.starting = false;
 	}
 }
 

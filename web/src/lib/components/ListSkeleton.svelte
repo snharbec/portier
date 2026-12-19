@@ -1,13 +1,14 @@
 <!-- Stands in for a ThreadList while it loads: the same rows, without words, so nothing jumps
      when the mail arrives. It does not move; a loading list is usually there within a moment. -->
 <script lang="ts">
+	import { layout } from '#lib/layout.svelte.ts';
 	let { rows = 6 }: { rows?: number } = $props();
 </script>
 
-<ul class="sheet" aria-busy="true" aria-label="Loading">
+<ul class="sheet {layout.density}" aria-busy="true" aria-label="Loading">
 	{#each { length: rows }, i (i)}
 		<li aria-hidden="true">
-			<span class="avatar"></span>
+			{#if layout.avatars}<span class="avatar"></span>{/if}
 			<span class="main">
 				<span class="bar who"></span>
 				<span class="bar subject"></span>
@@ -29,8 +30,14 @@
 		display: flex;
 		gap: 0.9rem;
 		align-items: flex-start;
-		padding: 0.85rem 1rem;
+		padding: 0.65rem 1rem;
 	}
+	.compact li { padding-block: 0.35rem; min-height: 2.25rem; }
+	.compact .avatar { width: 24px; height: 24px; }
+	.compact .snippet { display: none; }
+	.comfortable li { padding-block: 0.95rem; }
+	.comfortable .bar { margin-block: 0.32rem; }
+	.compact .bar { margin-block: 0.23rem; }
 	li + li {
 		border-top: 1px solid var(--line);
 	}
@@ -49,7 +56,7 @@
 	/* Each bar sits in a line as tall as a line of text, so a row is as tall as a real one. */
 	.bar {
 		height: 0.7rem;
-		margin-block: 0.4rem;
+		margin-block: 0.27rem;
 		border-radius: 999px;
 		background: var(--line);
 	}
@@ -71,11 +78,8 @@
 	}
 	/* Wide lists show a conversation on one line: sender, subject, snippet. */
 	@container list (min-width: 52rem) {
-		li {
-			align-items: center;
-			padding-block: 0.5rem;
-		}
-		.main {
+		li { align-items: center; }
+		ul:not(.comfortable) .main {
 			display: flex;
 			gap: 0.75rem;
 		}

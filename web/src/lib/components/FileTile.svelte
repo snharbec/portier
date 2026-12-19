@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { FileEntry } from '#lib/api.ts';
 	import { extension, pdfUrl, thumbUrl } from '#lib/files.ts';
-	import { displayName, shortDate } from '#lib/format.ts';
+	import { displayName, fileSize, shortDate } from '#lib/format.ts';
 
 	let {
 		file,
@@ -42,7 +42,7 @@
 	}
 </script>
 
-<button class="tile" onclick={onopen}>
+<button class="tile" class:gallery={!caption} onclick={onopen} aria-haspopup="dialog" title={file.filename}>
 	<span class="preview" class:paper={drawn}>
 		{#if file.kind === 'image' && !failed}
 			<img src={thumbUrl(file)} alt="" loading="lazy" onerror={() => (failed = true)} />
@@ -54,6 +54,7 @@
 		{/if}
 	</span>
 	<span class="name">{file.filename}</span>
+	{#if !caption}<span class="size">{extension(file.filename).toUpperCase()} · {fileSize(file.size)}</span>{/if}
 	<span class="from" title={caption ? undefined : file.from_addr}>{caption ?? `${displayName(file.from_name, file.from_addr)}, ${shortDate(file.date)}`}</span>
 </button>
 
@@ -68,6 +69,24 @@
 		cursor: pointer;
 		min-width: 0;
 	}
+	.gallery {
+		grid-template-columns: minmax(0, 1fr);
+		padding: 0 0 0.75rem;
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		background: var(--surface);
+		overflow: hidden;
+	}
+	.gallery:hover { border-color: var(--important); box-shadow: var(--shadow); }
+	.gallery .preview {
+		border: 0;
+		border-bottom: 1px solid var(--line);
+		border-radius: 0;
+		background: var(--hover);
+		margin-bottom: 0.5rem;
+	}
+	.gallery .name, .gallery .size, .gallery .from { padding-inline: 0.75rem; }
+	.size { color: var(--ink-soft); font-size: 0.75rem; }
 	.preview {
 		display: grid;
 		place-items: center;
@@ -79,7 +98,7 @@
 		overflow: hidden;
 		position: relative;
 	}
-	.preview.paper {
+	.tile .preview.paper {
 		background: #fff;
 	}
 	.tile:hover .preview {
@@ -101,9 +120,11 @@
 		opacity: 1;
 	}
 	.type {
-		font: 700 1.1rem var(--display);
-		color: var(--ink-soft);
-		border: 2px solid var(--line);
+		font: 700 var(--ui) var(--body);
+		color: var(--important);
+		text-transform: uppercase;
+		background: var(--highlight);
+		letter-spacing: 0.06em;
 		border-radius: 8px;
 		padding: 0.35rem 0.7rem;
 	}

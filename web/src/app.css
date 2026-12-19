@@ -19,12 +19,12 @@
 :root,
 [data-theme='harbour'] {
 	/* Harbour, light: the look without any choice made. Every theme sets the same tokens. */
-	--paper: #f2f4f9;
+	--paper: #f6f7fb;
 	--surface: #ffffff;
-	--ink: #14213d;
-	--ink-soft: #55607a;
-	--line: #d9deea;
-	--important: #2f4be0;
+	--ink: #202437;
+	--ink-soft: #636b80;
+	--line: #e2e5ee;
+	--important: #494bd1;
 	/* Text on a filled accent (primary button, slide actions). */
 	--on-accent: #ffffff;
 	--feed: #0b7f6d;
@@ -37,7 +37,12 @@
 
 	/* Widest comfortable measure for forms and floating bars; mail lists and mails use the full window. */
 	--column: 46rem;
-	--radius: 14px;
+	--radius: 10px;
+	--control-radius: 7px;
+	--ui: 0.875rem;
+	--small: 0.8125rem;
+	--gutter: 1.25rem;
+	--control: 2.125rem;
 	color-scheme: light;
 }
 
@@ -46,12 +51,12 @@
 :root[data-mode='dark'],
 [data-theme='harbour'][data-mode='dark'] {
 	color-scheme: dark;
-	--paper: #0f1524;
-	--surface: #182036;
-	--ink: #e9edf7;
-	--ink-soft: #9aa5c0;
-	--line: #2b3552;
-	--important: #8498ff;
+	--paper: #151621;
+	--surface: #1c1e2b;
+	--ink: #edeef7;
+	--ink-soft: #a6abc2;
+	--line: #323548;
+	--important: #a5adff;
 	--on-accent: #0f1524;
 	--feed: #45c8b2;
 	--junk: #ff7d9c;
@@ -123,6 +128,37 @@
 	--junk: #ff7d9c;
 }
 
+:root,
+[data-theme] {
+	--highlight: color-mix(in srgb, var(--important) 11%, var(--surface));
+	--hover: color-mix(in srgb, var(--ink) 5%, var(--surface));
+	--shadow: 0 8px 28px rgb(10 15 29 / 12%);
+	--scrim: rgb(10 15 29 / 38%);
+	--focus: var(--important);
+}
+
+[data-mode='dark'] {
+	--shadow: 0 12px 36px rgb(0 0 0 / 42%);
+	--scrim: rgb(0 0 0 / 62%);
+}
+
+dialog::backdrop {
+	background: var(--scrim);
+}
+
+input, select, textarea, fieldset, .field {
+	min-width: 0;
+}
+
+input[type='checkbox'], input[type='radio'] {
+	accent-color: var(--important);
+}
+
+input::placeholder, textarea::placeholder {
+	color: var(--ink-soft);
+	opacity: 1;
+}
+
 *,
 *::before,
 *::after {
@@ -133,7 +169,7 @@ body {
 	margin: 0;
 	background: var(--paper);
 	color: var(--ink);
-	font: 400 1rem/1.5 var(--body);
+	font: 400 var(--ui)/1.5 var(--body);
 	-webkit-font-smoothing: antialiased;
 }
 
@@ -162,10 +198,10 @@ time,
 	font-variant-numeric: tabular-nums;
 }
 h1 {
-	font-size: 2.25rem;
+	font-size: 1.55rem;
 }
 h2 {
-	font-size: 1.25rem;
+	font-size: 1.1rem;
 }
 
 a {
@@ -181,8 +217,9 @@ textarea {
 }
 
 :focus-visible {
-	outline: 3px solid var(--signal);
+	outline: 2px solid var(--focus);
 	outline-offset: 2px;
+	scroll-margin-block: 4.5rem;
 }
 
 /* Page content spans the window, with a gutter on each side, clear of a phone's rounded
@@ -195,7 +232,7 @@ textarea {
 }
 
 .page-head {
-	padding: 1.75rem 0 1rem;
+	padding: var(--gutter) 0 0.85rem;
 	/* Title on the left, the page's actions on its right; everything else below. */
 	display: grid;
 	grid-template-columns: 1fr auto;
@@ -256,47 +293,58 @@ textarea {
 	display: inline-flex;
 	align-items: center;
 	gap: 0.4rem;
-	padding: 0.5rem 0.95rem;
+	min-height: var(--control);
+	padding: 0.375rem 0.8rem;
 	border: 1px solid var(--line);
-	border-radius: 999px;
+	border-radius: var(--control-radius);
 	background: var(--surface);
 	font-weight: 600;
 	cursor: pointer;
 	text-decoration: none;
 	white-space: nowrap;
 }
-.btn:hover {
-	border-color: var(--ink-soft);
+.btn:hover:not(:disabled) {
+	background: var(--hover);
+}
+.btn.primary:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--important) 90%, var(--ink));
 }
 .btn:disabled {
 	opacity: 0.55;
 	cursor: default;
 }
 .btn.primary {
+	--focus: var(--ink);
 	background: var(--important);
 	border-color: var(--important);
 	color: var(--on-accent);
 }
 /* A button that is a switch, while it is on. */
-.btn[aria-pressed='true'] {
-	background: var(--ink);
-	border-color: var(--ink);
-	color: var(--paper);
+.btn[aria-pressed='true'],
+.btn[aria-pressed='true']:hover:not(:disabled) {
+	background: var(--highlight);
+	border-color: var(--important);
+	color: var(--important);
 }
-.btn.quiet {
+.btn.quiet:not([aria-pressed='true']) {
 	border-color: transparent;
 	background: transparent;
 	color: var(--ink-soft);
 }
-.btn.quiet:hover {
+.btn.quiet:not([aria-pressed='true']):hover {
 	color: var(--ink);
+}
+.btn.danger:hover:not(:disabled) {
+	color: var(--junk);
+	background: color-mix(in srgb, var(--junk) 9%, var(--surface));
 }
 .btn.danger {
 	color: var(--junk);
 }
 .btn.small {
-	padding: 0.25rem 0.7rem;
-	font-size: 0.875rem;
+	min-height: 1.875rem;
+	padding: 0.25rem 0.625rem;
+	font-size: var(--small);
 }
 
 .field {
@@ -311,7 +359,7 @@ textarea {
 	width: 100%;
 	padding: 0.55rem 0.7rem;
 	border: 1px solid var(--line);
-	border-radius: 9px;
+	border-radius: var(--control-radius);
 	background: var(--surface);
 	font-weight: 400;
 	font-size: 1rem;
@@ -355,7 +403,8 @@ textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	* {
+	*, *::before, *::after {
+		scroll-behavior: auto !important;
 		transition: none !important;
 		animation: none !important;
 	}
@@ -412,7 +461,7 @@ main:has(> .reading) {
 		font-size: 0.97rem;
 	}
 	h1 {
-		font-size: 1.85rem;
+		font-size: 1.55rem;
 	}
 	.column {
 		width: calc(100% - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right));

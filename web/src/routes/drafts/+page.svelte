@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { api, type Draft } from '#lib/api.ts';
-	import { app, refreshCounts, rememberDraftReturn, writeNew } from '#lib/app.svelte.ts';
+	import { app, draftWindow, refreshCounts, rememberDraftReturn, writeNew } from '#lib/app.svelte.ts';
 	import { shortDate } from '#lib/format.ts';
 
 	let drafts = $state<Draft[] | null>(null);
@@ -15,6 +15,7 @@
 	}
 	$effect(() => {
 		app.tick;
+		draftWindow.id;
 		load();
 	});
 
@@ -39,13 +40,17 @@
 	<ul class="sheet">
 		{#each drafts as draft (draft.id)}
 			<li>
-				<a href="/compose/{draft.id}" onclick={() => rememberDraftReturn(draft.id)}>
-					<strong>{draft.subject || '(no subject)'}</strong>
-					<span class="muted">{draft.to_addrs ? `to ${draft.to_addrs}` : 'no recipient yet'}</span>
-					{#if draft.last_error}<span class="error">Could not be sent</span>{/if}
-				</a>
-				<time class="muted">{shortDate(draft.updated_at)}</time>
-				<button class="btn small danger" onclick={() => discard(draft.id)}>Discard</button>
+				{#if draftWindow.id === draft.id}
+					<button class="btn quiet" onclick={writeNew}>Resume draft</button>
+				{:else}
+					<a href="/compose/{draft.id}" onclick={() => rememberDraftReturn(draft.id)}>
+						<strong>{draft.subject || '(no subject)'}</strong>
+						<span class="muted">{draft.to_addrs ? `to ${draft.to_addrs}` : 'no recipient yet'}</span>
+						{#if draft.last_error}<span class="error">Could not be sent</span>{/if}
+					</a>
+					<time class="muted">{shortDate(draft.updated_at)}</time>
+					<button class="btn small danger" onclick={() => discard(draft.id)}>Discard</button>
+				{/if}
 			</li>
 		{/each}
 	</ul>

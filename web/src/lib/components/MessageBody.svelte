@@ -67,7 +67,7 @@
 <base target="_blank">
 <style>
 html{background:${plain ? 'transparent' : '#fff'};color:${plain ? theme.ink : '#1a1f2e'};color-scheme:${plain ? (look.dark ? 'dark' : 'light') : 'light'}}
-body{margin:0;padding:4px 2px;font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere;${plain ? 'max-width:46rem' : ''}}
+body{margin:0;padding:4px 2px;font:16px/1.6 system-ui,sans-serif;overflow-wrap:anywhere;${plain ? 'max-width:70ch' : ''}}
 ${plain ? `a{color:${theme.link}}` : ''}
 img{max-width:100%;height:auto}
 table{max-width:100%}

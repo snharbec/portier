@@ -6,6 +6,8 @@
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
 	import Swipeable from '#lib/components/Swipeable.svelte';
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import { filtersIn, withoutFilters, type Filter } from '#lib/filters.ts';
 	import { app } from '#lib/app.svelte.ts';
 	import { startReading } from '#lib/reading.ts';
 	import { swipeLabel, swipeMail, type SwipeAction } from '#lib/swipe.ts';
@@ -17,6 +19,13 @@
 	const selection = createSelection();
 	const picked = $derived(selection.visible(search.hits ?? [], (h) => h.id));
 	let picker: FolderPicker;
+	const filters = $derived(filtersIn(search.query));
+
+	function removeFilters(removed: Filter[]) {
+		search.query = withoutFilters(search.query, removed);
+		runSearch();
+		if (page.url.search) goto('/search', { reset: false });
+	}
 
 	/** The list a found mail sits in, by the names of the side bar. */
 	const places: Record<SearchHit['place'], { name: string; tone: string }> = {
@@ -103,7 +112,17 @@
 
 <div class="page-head">
 	<h1>Search</h1>
-	{#if search.hits}
+	{#if filters.length}
+		<div class="chips" role="group" aria-label="Active search filters">
+			{#each filters as filter}
+				<button class="chip" aria-label="Remove {filter.label}" onclick={() => removeFilters([filter])}>
+					<span>{filter.label}</span><span aria-hidden="true">×</span>
+				</button>
+			{/each}
+			{#if filters.length > 1}<button class="btn small quiet" onclick={() => removeFilters(filters)}>Clear filters</button>{/if}
+		</div>
+	{/if}
+	{#if search.hits && search.answered === search.query}
 		<p>{search.hits.length === 200 ? 'The newest 200 mails' : search.hits.length === 1 ? '1 mail' : `${search.hits.length} mails`} for “{search.answered}”</p>
 		{#if naming}
 			<form class="tools" onsubmit={save}>
@@ -135,7 +154,7 @@
 	<p class="empty" aria-busy="true">Searching</p>
 {:else if !search.hits && !search.error}
 	<div class="sheet help">
-		<p>Type in the field at the top. Words are looked up in subject, sender, recipients and text. Narrow it with:</p>
+		<p>Search subject, sender, recipients and text. Use the filter button in the search field or type a filter:</p>
 		<dl>
 			<dt>from:carsten</dt>
 			<dd>sender name or address contains "carsten"</dd>
@@ -232,6 +251,30 @@
 />
 
 <style>
+	.chips {
+		display: flex;
+		gap: 0.4rem;
+		flex-wrap: wrap;
+		margin-top: 0.7rem;
+		min-width: 0;
+	}
+	.chip {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		max-width: 100%;
+		border: 0;
+		border-radius: var(--control-radius);
+		padding: 0.35rem 0.65rem;
+		background: var(--highlight);
+		color: var(--important);
+		font: 600 var(--small)/1.5 var(--body);
+		cursor: pointer;
+	}
+	.chip span:first-child { overflow-wrap: anywhere; }
+	.chip:hover { box-shadow: inset 0 0 0 1px currentColor; }
+	.page-head p { overflow-wrap: anywhere; min-width: 0; }
+	@media (pointer: coarse) { .chip { min-height: 2.75rem; } }
 	/* The row the arrow keys are on. Drawn inside the row: an outline around it would be cut
 	   off by the sliding container. */
 	a.open,
@@ -295,7 +338,7 @@
 		margin: 0;
 		color: var(--ink-soft);
 	}
-	@media (max-width: 40rem) {
+	@container column (max-width: 40rem) {
 		dl {
 			grid-template-columns: 1fr;
 			gap: 0.1rem;
@@ -324,6 +367,8 @@
 		flex: 1;
 		min-width: 0;
 		padding: 0.8rem 1rem;
+		grid-template-columns: minmax(0, 1fr);
+		overflow-wrap: anywhere;
 		text-decoration: none;
 	}
 	.top {

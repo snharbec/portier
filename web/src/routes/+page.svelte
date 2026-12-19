@@ -4,6 +4,7 @@
 	import { api, type BriefingEntry, type ThreadSummary } from '#lib/api.ts';
 	import { app } from '#lib/app.svelte.ts';
 	import SelectAll from '#lib/components/SelectAll.svelte';
+	import ListSkeleton from '#lib/components/ListSkeleton.svelte';
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
 	import ThreadList from '#lib/components/ThreadList.svelte';
 	import { displayName, shortDate } from '#lib/format.ts';
@@ -52,9 +53,9 @@
 	const unseen = $derived(threads?.filter((t) => t.unread > 0 || held.includes(t.id)) ?? []);
 	const seen = $derived(threads?.filter((t) => t.unread === 0 && !held.includes(t.id)) ?? []);
 	const areas = $derived([
-		{ id: 'unseen', title: 'Unseen', list: unseen, empty: 'No unseen messages. Area is empty.' },
-		{ id: 'important', title: 'Important', list: flagged ?? [], empty: 'No flagged messages. Area is empty.' },
-		{ id: 'seen', title: 'Seen', list: seen, empty: 'No seen messages. Area is empty.' }
+		{ id: 'unseen', title: 'Unseen', list: unseen, empty: 'You’re all caught up.' },
+		{ id: 'important', title: 'Important', list: flagged ?? [], empty: 'Nothing marked important.' },
+		{ id: 'seen', title: 'Seen', list: seen, empty: 'No seen mail yet.' }
 	]);
 	const shown = $derived(areas.flatMap((area) => area.list));
 	// Reading order follows the page: unseen, important, seen.
@@ -86,28 +87,25 @@
 	}
 </script>
 
-{#if app.counts.screener > 0}
-	<a class="ticket" href="/screener">
-		<span class="number">{app.counts.screener}</span>
-		<span>
-			<strong>{app.counts.screener === 1 ? 'new sender is' : 'new senders are'} waiting at the door</strong>
-			<span>Decide once per sender where their mail goes.</span>
-		</span>
-		<span class="go">Open the Screener</span>
-	</a>
-{/if}
-
-<div class="page-head">
+<div class="page-head home">
 	<h1>Home</h1>
 	{#if threads?.length}
-		<p class="tools"><a class="btn small" href="/read/important">Read all<span class="wide"> on one page</span></a></p>
+		<p class="tools"><a class="btn small quiet" href="/read/important" title="Read all on one page">Read all</a></p>
 	{/if}
 </div>
+
+{#if app.counts.screener > 0}
+	<a class="ticket" href="/screener">
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7v7l-4-2v-5z" /></svg>
+		<strong>{app.counts.screener} new {app.counts.screener === 1 ? 'sender' : 'senders'}</strong>
+		<span>Review →</span>
+	</a>
+{/if}
 
 {#if error}
 	<p class="error" role="alert">{error}</p>
 {:else if threads === null}
-	<p class="empty" aria-busy="true">Loading</p>
+	<ListSkeleton />
 {:else if app.accounts.length === 0}
 	<div class="empty sheet">
 		<strong>Connect a mail account to begin</strong>
@@ -171,9 +169,9 @@
 				<span class="count">{area.id === 'unseen' ? area.list.filter((t) => t.unread > 0).length : area.list.length}</span>
 			</summary>
 			{#if area.list.length}
-				<ThreadList threads={area.list} {selection} {sequence} />
+				<ThreadList threads={area.list} {selection} {sequence} important={area.id === 'important'} />
 			{:else}
-				<p class="nothing sheet">{area.empty}</p>
+				<p class="nothing">{area.empty}</p>
 			{/if}
 		</details>
 	{/each}
@@ -190,28 +188,17 @@
 />
 
 <style>
-	.area {
-		margin-top: 1.25rem;
-	}
-	@media (max-width: 44rem) {
-		.area {
-			margin-top: 0.6rem;
-		}
-		.area summary {
-			margin-bottom: 0.2rem;
-		}
-		.area h2 {
-			font-size: 0.95rem;
-		}
-	}
+	.home { padding-bottom: 0.6rem; }
+	.area { margin-bottom: 0.7rem; }
 	.area summary {
+		position: sticky;
+		top: var(--section-top, var(--top));
+		z-index: var(--z-raised);
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
-		width: fit-content;
-		padding: 0.25rem 0.6rem 0.25rem 0.3rem;
-		margin-bottom: 0.4rem;
-		border-radius: 999px;
+		gap: 0.45rem;
+		background: var(--paper);
+		padding: 0.5rem 0.3rem;
 		cursor: pointer;
 		list-style: none;
 		user-select: none;
@@ -235,7 +222,7 @@
 		transform: none;
 	}
 	.area h2 {
-		font: 700 1.05rem var(--display);
+		font: 700 var(--small) var(--body);
 	}
 	.area .count {
 		font-size: 0.85rem;
@@ -325,71 +312,23 @@
 	}
 	.nothing {
 		margin: 0;
-		padding: 1.1rem 1.2rem;
+		padding: 0.1rem 1.45rem 0.5rem;
 		color: var(--ink-soft);
+		font-size: var(--small);
 	}
 	.ticket {
 		display: flex;
 		align-items: center;
-		gap: 1rem;
-		margin-top: 1.5rem;
-		padding: 0.9rem 1.2rem;
-		background: var(--signal);
-		color: var(--signal-ink);
-		border-radius: var(--radius);
+		gap: 0.5rem;
+		margin-bottom: 0.6rem;
+		padding: 0.65rem 0.8rem;
+		background: color-mix(in srgb, var(--signal) 15%, var(--surface));
+		border: 1px solid color-mix(in srgb, var(--signal) 40%, var(--line));
+		border-radius: var(--control-radius);
 		text-decoration: none;
-		/* A torn-ticket edge: the one loud object on an otherwise quiet page. */
-		mask: radial-gradient(circle 9px at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat,
-			radial-gradient(circle 9px at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat;
+		font-size: var(--small);
 	}
-	.ticket .number {
-		font: 800 2.6rem/1 var(--display);
-		padding-left: 0.6rem;
-	}
-	.ticket strong {
-		display: block;
-		font: 700 1.1rem var(--display);
-	}
-	.ticket .go {
-		margin-left: auto;
-		padding-right: 0.6rem;
-		font-weight: 700;
-		text-decoration: underline;
-		text-underline-offset: 3px;
-		white-space: nowrap;
-	}
-	/* By the width of the column the ticket sits in: a narrow window, or the list in split view.
-	   There it is one slim line that leads to the Screener, not a poster above the mail. */
-	@container column (max-width: 34rem) {
-		.ticket {
-			gap: 0.6rem;
-			margin-top: 0.75rem;
-			padding: 0.5rem 0.9rem 0.5rem 0.5rem;
-			mask: none;
-			border-radius: 12px;
-		}
-		.ticket .go,
-		.ticket strong + span {
-			display: none;
-		}
-		.ticket .number {
-			display: grid;
-			place-items: center;
-			min-width: 1.8rem;
-			height: 1.8rem;
-			padding: 0 0.4rem;
-			border-radius: 999px;
-			background: var(--signal-ink);
-			color: var(--signal);
-			font: 800 1rem/1 var(--display);
-		}
-		.ticket strong {
-			font: 600 0.95rem var(--body);
-		}
-		.ticket::after {
-			content: '›';
-			margin-left: auto;
-			font: 700 1.3rem/1 var(--body);
-		}
-	}
+	.ticket svg { width: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+	.ticket span { margin-left: auto; font-weight: 600; }
+	.ticket:hover span { text-decoration: underline; }
 </style>

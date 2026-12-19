@@ -1,4 +1,26 @@
 // Filling in a template: its placeholders get the recipient's name and today's date.
+import type { MailTemplate } from './api.ts';
+
+export function triggerWord(name: string) {
+	return name.trim().split(/\s+/, 1)[0].normalize('NFC').toLowerCase();
+}
+
+/** Exact single-word names win. Never guess between equally good matches. */
+export function templateTriggers(templates: MailTemplate[]) {
+	const triggers = new Map<string, MailTemplate | null>();
+	const exact = new Set<string>();
+	for (const template of templates) {
+		const word = triggerWord(template.name);
+		if (!word) continue;
+		const single = !/\s/.test(template.name.trim());
+		if (exact.has(word) && !single) continue;
+		if (single && !exact.has(word)) {
+			exact.add(word);
+			triggers.set(word, template);
+		} else triggers.set(word, triggers.has(word) ? null : template);
+	}
+	return triggers;
+}
 
 /** The placeholders a template may hold, as shown in Settings. */
 export const placeholders = ['{first name}', '{last name}', '{name}', '{date}'];

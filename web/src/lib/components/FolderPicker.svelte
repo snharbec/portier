@@ -68,9 +68,6 @@
 		background: var(--surface);
 		color: var(--ink);
 	}
-	dialog::backdrop {
-		background: color-mix(in srgb, var(--ink) 45%, transparent);
-	}
 	ul {
 		list-style: none;
 		margin: 0.75rem 0;
