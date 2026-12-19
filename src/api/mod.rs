@@ -1070,7 +1070,6 @@ mod tests {
         for (change, place) in [
             ("UPDATE senders SET category = 'feed'", "feed"),
             ("UPDATE senders SET category = NULL", "screener"),
-            ("UPDATE senders SET category = 'junk'", "junk"),
             (
                 "UPDATE senders SET category = 'important'; UPDATE messages SET flagged = 1",
                 "flagged",
@@ -1092,6 +1091,22 @@ mod tests {
             .execute(&state.db)
             .await
             .unwrap();
+
+        // What the Junk list shows is not searched: mail from a junk sender, mail in the Junk
+        // folder. Archived mail from a junk sender is in the Archive, and is found there.
+        for (change, expected) in [
+            ("UPDATE senders SET category = 'junk'", 0),
+            ("UPDATE folders SET role = 'archive'", 1),
+            (
+                "UPDATE senders SET category = 'important'; UPDATE folders SET role = 'junk'",
+                0,
+            ),
+            ("UPDATE folders SET role = 'inbox'", 1),
+        ] {
+            sqlx::raw_sql(change).execute(&state.db).await.unwrap();
+            assert_eq!(hits("confidential").await.len(), expected, "{change}");
+            assert_eq!(hits("note:").await.len(), expected, "{change} (found by its note)");
+        }
 
         // Limits: length, and other people's conversations.
         let long = json!({ "note": "x".repeat(2001) });

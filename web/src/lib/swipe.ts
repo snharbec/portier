@@ -3,6 +3,22 @@ import { app, notify, refreshCounts } from './app.svelte.ts';
 
 export type SwipeAction = 'read' | 'archive' | 'move' | 'trash';
 
+/**
+ * A touch in the frame that shows a mail's text, passed on to the page as an event of this name
+ * on `window`: the frame's own touches never reach the page, and a swipe sideways over the text
+ * should still go to the next or previous mail. Positions are in the page's coordinates.
+ */
+export const FRAME_TOUCH = 'portier:frametouch';
+export interface FrameTouch {
+	phase: 'start' | 'move' | 'end';
+	/** Fingers on the screen. */
+	count: number;
+	x: number;
+	y: number;
+	/** The element in the frame that was touched. */
+	target: EventTarget | null;
+}
+
 /** Every action a slide can be given, in the order they are offered. */
 export const swipeActions: { id: SwipeAction; name: string }[] = [
 	{ id: 'read', name: 'Mark as seen or unseen' },

@@ -12,6 +12,7 @@
 	import { rememberSearch, resultPath, runSearch, search } from '#lib/search.svelte.ts';
 	import { mailAction } from '#lib/swipe.ts';
 	import { commands, type Command } from '#lib/commands.svelte.ts';
+	import { FRAME_TOUCH, mailAction, type FrameTouch } from '#lib/swipe.ts';
 
 	let thread = $state<Thread | null>(null);
 	let error = $state('');
@@ -155,8 +156,9 @@
 	const place = $derived(id === undefined ? null : placeIn(Number(id)));
 
 	// ---- On a phone: a swipe sideways goes to the next (to the left) or previous mail ----
-	// Only outside the mail's own text: that lives in a frame of its own, whose touches never get
-	// here, so reading and scrolling within it stays as it is.
+	// Anywhere on the mail, its text included: that lives in a frame of its own, which passes its
+	// touches on (MessageBody, FRAME_TOUCH) without holding any back, so scrolling and zooming
+	// within it stay as they are.
 	let swipe: { x: number; y: number; at: number; dx: number; sideways: boolean | null } | null = null;
 	const SWIPE_DISTANCE = 80;
 
@@ -166,11 +168,19 @@
 		// Zoomed in with two fingers: a swipe moves the zoomed page.
 		if ((visualViewport?.scale ?? 1) > 1.01) return false;
 		const element = target as HTMLElement | null;
-		if (!element?.closest || element.closest('nav, header, input, textarea, select, dialog, .tools, .scrim, [contenteditable="true"]')) return false;
+		if (!element?.closest) return false;
+		// Portier's own bars and fields; a mail's text may have elements of those names too (a
+		// newsletter's header), which are only text to read.
+		const inMail = element.ownerDocument !== document;
+		if (!inMail && element.closest('nav, header, input, textarea, select, dialog, .tools, .scrim, [contenteditable="true"]')) return false;
 		// Something in the way that scrolls sideways itself.
 		for (let at: HTMLElement | null = element; at && at !== document.body; at = at.parentElement) {
 			if (at.scrollWidth > at.clientWidth + 1 && getComputedStyle(at).overflowX !== 'visible') return false;
 		}
+		// A mail shown in its original layout, wider than its frame, scrolls sideways as a whole.
+		const root = element.ownerDocument.documentElement;
+		// (A few pixels over are cut off instead, see MessageBody's fit: that does not scroll.)
+		if (inMail && root.scrollWidth > root.clientWidth + 1 && root.style.overflowX !== 'hidden') return false;
 		return true;
 	}
 
@@ -182,21 +192,19 @@
 		}
 	}
 
-	function touchstart(event: TouchEvent) {
-		const touch = event.touches[0];
+	function swipeStart({ count, x, y, target }: Omit<FrameTouch, 'phase'>) {
 		// From the very edge the browser's own gesture (back, forward) is meant.
-		if (event.touches.length !== 1 || touch.clientX < 24 || touch.clientX > innerWidth - 24 || !swipeArea(event.target)) {
+		if (count !== 1 || x < 24 || x > innerWidth - 24 || !swipeArea(target)) {
 			swipe = null;
 			return;
 		}
-		swipe = { x: touch.clientX, y: touch.clientY, at: Date.now(), dx: 0, sideways: null };
+		swipe = { x, y, at: Date.now(), dx: 0, sideways: null };
 	}
 
-	function touchmove(event: TouchEvent) {
+	function swipeMove(x: number, y: number) {
 		if (!swipe) return;
-		const touch = event.touches[0];
-		const dx = touch.clientX - swipe.x;
-		const dy = touch.clientY - swipe.y;
+		const dx = x - swipe.x;
+		const dy = y - swipe.y;
 		// Decided once, after the finger moved a little: sideways is a swipe, otherwise scrolling.
 		if (swipe.sideways === null && Math.hypot(dx, dy) > 10) swipe.sideways = Math.abs(dx) > Math.abs(dy) * 1.5;
 		if (!swipe.sideways) return;
@@ -204,6 +212,28 @@
 		swipe.dx = dx < 0 ? (hasNext ? dx : dx / 4) : hasPrevious ? dx : dx / 4;
 		slide(swipe.dx);
 	}
+
+	function touchstart(event: TouchEvent) {
+		const touch = event.touches[0];
+		swipeStart({ count: event.touches.length, x: touch.clientX, y: touch.clientY, target: event.target });
+	}
+
+	function touchmove(event: TouchEvent) {
+		const touch = event.touches[0];
+		if (touch) swipeMove(touch.clientX, touch.clientY);
+	}
+
+	/** A touch on the mail's text, passed on by its frame. */
+	function frametouch(event: Event) {
+		const touch = (event as CustomEvent<FrameTouch>).detail;
+		if (touch.phase === 'start') swipeStart(touch);
+		else if (touch.phase === 'move') swipeMove(touch.x, touch.y);
+		else touchend();
+	}
+	$effect(() => {
+		addEventListener(FRAME_TOUCH, frametouch);
+		return () => removeEventListener(FRAME_TOUCH, frametouch);
+	});
 
 	function touchend() {
 		if (!swipe) return;
