@@ -1,9 +1,17 @@
 <script lang="ts">
 	import { app } from '#lib/app.svelte.ts';
-	import { layout, changeLayout } from '#lib/layout.svelte.ts';
+	import { page } from '$app/state';
+	import { changeLayout, densities, densityOf, differsSomewhere, layout, setDensity, setDensityEverywhere } from '#lib/layout.svelte.ts';
 
-	let { choose }: { choose: (choice: typeof app.split) => void } = $props();
-	const densities = ['comfortable', 'standard', 'compact'] as const;
+	let { choose, list }: {
+		choose: (choice: typeof app.split) => void;
+		/** Name of the list on the page. */
+		list: string;
+	} = $props();
+	const path = $derived(page.url.pathname);
+	const density = $derived(densityOf(path));
+	/** Search results have a form of their own. */
+	const rows = $derived(path !== '/search');
 	const panes = [
 		{ id: 'off', label: 'List only', path: 'M8 9h8M8 12h8M8 15h8' },
 		{ id: 'beside', label: 'Beside', path: 'M10 5v14' },
@@ -27,14 +35,17 @@
 			{/each}
 		</div>
 	</fieldset>
-	<fieldset>
-		<legend>Conversation density</legend>
-		{#each densities as density}
-			<label><input type="radio" name="density" checked={layout.density === density}
-				onchange={() => changeLayout({ density })} />{density}</label>
-		{/each}
-	</fieldset>
-	<label><input type="checkbox" checked={layout.avatars} onchange={() => changeLayout({ avatars: !layout.avatars })} />Sender pictures</label>
+	{#if rows}
+		<fieldset>
+			<legend>Conversation density <span>in {list}</span></legend>
+			{#each densities as option (option)}
+				<label><input type="radio" name="density" checked={density === option}
+					onchange={() => setDensity(path, option)} />{option}</label>
+			{/each}
+			<button class="all" disabled={!differsSomewhere(density)} onclick={() => setDensityEverywhere(density)}>Use for all lists</button>
+		</fieldset>
+		<label><input type="checkbox" checked={layout.avatars} onchange={() => changeLayout({ avatars: !layout.avatars })} />Sender pictures in all lists</label>
+	{/if}
 </div>
 
 <style>
@@ -87,6 +98,9 @@
 		padding: 0 0 0.5rem;
 	}
 	legend { padding: 0.25rem 0.5rem; font-weight: 650; }
+	legend span { font-weight: 500; color: var(--ink-soft); }
+	.all { color: var(--important); }
+	.all:disabled { color: var(--ink-soft); opacity: 0.6; cursor: default; background: none; }
 	.panes div { display: flex; gap: 0.25rem; }
 	.panes button { flex: 1; flex-direction: column; white-space: nowrap; }
 	fieldset label { text-transform: capitalize; }

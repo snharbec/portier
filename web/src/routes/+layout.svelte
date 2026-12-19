@@ -520,7 +520,7 @@
 						><path d="M23 4v6h-6M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></svg
 					>
 				</button>
-				{#if onList}<LayoutMenu choose={chooseSplit} />{/if}
+				{#if onList && !(phone && page.url.pathname === '/search')}<LayoutMenu choose={chooseSplit} list={here} />{/if}
 			</div>
 		</div>
 	</header>

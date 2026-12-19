@@ -65,7 +65,10 @@ conversation ends the delay early. Delays are kept in Portier only.
 it. Wide windows start with the pane beside the list. Nothing is marked as seen until you open
 it. Each part scrolls on its own; drag the line between them to resize (double-click it for the
 usual size). Narrow windows stack the panes and phones open mail on its own page. Layout also
-controls conversation density and sender pictures. These choices are kept per browser.
+sets how the list you are looking at shows its conversations (**Cards**, **Comfortable**,
+**Standard** or **Compact**): each list keeps its own choice, and **Use for all lists** gives
+every list the same. Sender pictures are switched for all lists at once. These choices are kept
+per browser.
 
 On a computer, **Reply** opens a draft below the conversation. You can send it there, save it
 and close it, or discard it. **More** holds forwarding, notes, sender settings and export.
@@ -81,8 +84,9 @@ The first matching word expands once while composing; case does not matter. An e
 If several names start with the same word and none matches exactly, use **Template** to pick one.
 Formatting and placeholders work as with manual insertion. Undo with `Ctrl+Z` or `Cmd+Z`.
 
-**Nice to know** opens as a collection of newsletter cards. Switch **Cards** off for the usual
-conversation list. Both views support selection, swipe actions and the reading pane.
+**Nice to know** opens as a collection of newsletter cards. Choose another density under
+**Layout** for the usual conversation list, or **Cards** for any other list. Every view supports
+selection, swipe actions and the reading pane.
 
 **Archive** files a mail away from any list or from the mail itself: it moves to the account's
 Archive folder on the server and shows in the Archive list.

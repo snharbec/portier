@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ThreadSummary } from '#lib/api.ts';
 	import { app, notify } from '#lib/app.svelte.ts';
-	import { layout } from '#lib/layout.svelte.ts';
+	import { densityOf, layout } from '#lib/layout.svelte.ts';
 	import DelayMenu from './DelayMenu.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -18,17 +18,17 @@
 	let {
 		threads,
 		important = page.url.pathname === '/important',
-		newsletters = false,
 		selection,
 		sequence
 	}: {
 		threads: ThreadSummary[];
 		important?: boolean;
-		newsletters?: boolean;
 		selection?: Selection;
 		/** The whole list in reading order, when this is only one section of it. */
 		sequence?: number[];
 	} = $props();
+
+	const density = $derived(densityOf(page.url.pathname));
 
 	/** Opening a conversation remembers the list, so the email view can move on to the next one. */
 	/** Where a row leads: beside the list in split view, otherwise to the conversation's own page. */
@@ -81,8 +81,8 @@
 	}
 </script>
 
-<ul class="sheet" class:newsletters class:portraits={layout.avatars}
-	class:comfortable={!newsletters && layout.density === 'comfortable'} class:compact={!newsletters && layout.density === 'compact'}>
+<ul class="sheet" class:portraits={layout.avatars} class:feed={page.url.pathname === '/feed'}
+	class:cards={density === 'cards'} class:comfortable={density === 'comfortable'} class:compact={density === 'compact'}>
 	{#each threads as thread (thread.id)}
 		{@const who = thread.is_outgoing && thread.sender_address
 			? displayName(thread.sender_name, thread.sender_address)
@@ -126,7 +126,7 @@
 				onclick={opened}
 			>
 				{#if layout.avatars}
-					<Avatar name={who} size={newsletters ? 28 : layout.density === 'compact' ? 24 : 34} seed={thread.sender_address ?? thread.from_addr} {address} />
+					<Avatar name={who} size={density === 'cards' ? 28 : density === 'compact' ? 24 : 34} seed={thread.sender_address ?? thread.from_addr} {address} />
 				{/if}
 				<span class="main">
 					<span class="top">
@@ -371,19 +371,20 @@
 	.compact a { padding-block: 0.35rem; font-size: var(--small); min-height: 2.25rem; }
 	.compact .snippet { display: none; }
 	@container list (min-width: 52rem) {
-		ul:not(.comfortable, .newsletters) .main { display: flex; align-items: baseline; gap: 0.75rem; }
-		ul:not(.comfortable, .newsletters) .top { display: contents; }
+		ul:not(.comfortable, .cards) .main { display: flex; align-items: baseline; gap: 0.75rem; }
+		ul:not(.comfortable, .cards) .top { display: contents; }
 		.who { flex: 0 0 12rem; }
 		.subject { flex: 0 1 auto; max-width: 45%; }
 		ul.comfortable .subject { max-width: none; }
 		.count, .returns { flex: none; }
 		.clip { order: 4; }
 		time { order: 5; }
-		ul:not(.comfortable, .newsletters) .snippet { display: block; flex: 1 1 0; min-width: 0; }
+		ul:not(.comfortable, .cards) .snippet { display: block; flex: 1 1 0; min-width: 0; }
 		.note { flex: 0 1 auto; max-width: 12rem; }
 	}
-	/* Newsletter cards use the same interactive rows, reading order and selection as lists. */
-	.newsletters {
+	/* Cards use the same interactive rows, reading order and selection as lists. */
+	.cards {
+		--card: var(--important);
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
 		gap: 0.8rem;
@@ -391,27 +392,28 @@
 		background: none;
 		overflow: visible;
 	}
-	.newsletters li {
+	.cards.feed { --card: var(--feed); }
+	.cards li {
 		background: var(--surface);
 		border: 1px solid var(--line);
 		border-radius: var(--radius);
 		overflow: hidden;
 	}
-	.newsletters li:has(.open) { border-color: var(--feed); }
-	.newsletters :global(.content) { height: 100%; }
-	.newsletters a {
+	.cards li:has(.open) { border-color: var(--card); }
+	.cards :global(.content) { height: 100%; }
+	.cards a {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
 		align-content: start;
 		gap: 0.55rem;
 		padding: 1rem 1rem 1.2rem 1.25rem;
 	}
-	.newsletters .main { display: contents; }
-	.newsletters .main > span { grid-column: 1 / -1; }
-	.newsletters.portraits .top { grid-column: 2; }
-	.newsletters .top { align-items: center; min-height: 28px; }
-	.newsletters .who { flex: 0 1 auto; color: var(--feed); font-weight: 650; }
-	.newsletters .subject, .newsletters .snippet {
+	.cards .main { display: contents; }
+	.cards .main > span { grid-column: 1 / -1; }
+	.cards.portraits .top { grid-column: 2; }
+	.cards .top { align-items: center; min-height: 28px; }
+	.cards .who { flex: 0 1 auto; color: var(--card); font-weight: 650; }
+	.cards .subject, .cards .snippet {
 		max-width: none;
 		white-space: normal;
 		overflow-wrap: anywhere;
@@ -420,11 +422,11 @@
 		-webkit-line-clamp: 3;
 		line-clamp: 3;
 	}
-	.newsletters .subject { font: 680 1.2rem/1.22 var(--display); letter-spacing: -0.02em; }
-	.newsletters .snippet { font-size: var(--ui); line-height: 1.5; }
-	.newsletters a.open { background: color-mix(in srgb, var(--feed) 7%, var(--surface)); box-shadow: inset 3px 0 var(--feed); }
-	.newsletters a.unread::before { top: calc(1rem + 14px); background: var(--feed); }
-	.newsletters .account { position: absolute; bottom: 0.6rem; right: 0.6rem; }
+	.cards .subject { font: 680 1.2rem/1.22 var(--display); letter-spacing: -0.02em; }
+	.cards .snippet { font-size: var(--ui); line-height: 1.5; }
+	.cards a.open { background: color-mix(in srgb, var(--card) 7%, var(--surface)); box-shadow: inset 3px 0 var(--card); }
+	.cards a.unread::before { top: calc(1rem + 14px); background: var(--card); }
+	.cards .account { position: absolute; bottom: 0.6rem; right: 0.6rem; }
 	@media (pointer: coarse) {
 		a { min-height: 2.75rem; }
 	}
