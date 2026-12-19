@@ -10,7 +10,6 @@
 	import { displayName, returnTime } from '#lib/format.ts';
 	import { afterRemoving, listPath, neighbour, placeIn } from '#lib/reading.ts';
 	import { rememberSearch, resultPath, runSearch, search } from '#lib/search.svelte.ts';
-	import { mailAction } from '#lib/swipe.ts';
 	import { commands, type Command } from '#lib/commands.svelte.ts';
 	import { FRAME_TOUCH, mailAction, type FrameTouch } from '#lib/swipe.ts';
 
