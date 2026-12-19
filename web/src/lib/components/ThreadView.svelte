@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { api, type Category, type ConversationSummary, type Thread } from '#lib/api.ts';
 	import { app, categoryNames, classify, createDraft, forwardToSaved, notify, refreshCounts, startDraft } from '#lib/app.svelte.ts';
 	import ClassifyButtons from './ClassifyButtons.svelte';
@@ -29,6 +30,11 @@
 		/** Shown beside a mail list (split view) instead of as a page of its own. */
 		embedded?: boolean;
 	} = $props();
+
+	const phone = new MediaQuery('max-width: 44rem');
+	/** On a page of its own on a phone, the actions are in a bar at the bottom and a sheet above
+	 *  it. With the list in view the bottom belongs to the places, and they stay above the mail. */
+	const sheet = $derived(phone.current && !embedded);
 
 	// Beside a list, "going somewhere" means changing what the pane shows, on the list's own address.
 	const closePane = () => goto(page.url.pathname, { replace: true, reset: false });
@@ -295,7 +301,7 @@
 		}
 		starting = true;
 		try {
-			if (kind === 'reply' && !matchMedia('(max-width: 44rem)').matches) {
+			if (kind === 'reply' && !sheet) {
 				replyId = await createDraft(kind, last.id);
 				composer = import('./Composer.svelte');
 				refreshCounts().catch(() => {});
@@ -566,7 +572,7 @@
 				<button class="btn small quiet" onclick={editNote}>Edit note <span class="key">(t)</span></button>
 			</div>
 		{/if}
-		<div class="tools" class:more bind:this={tools}>
+		<div class="tools" class:more class:sheet bind:this={tools}>
 			<button class="btn primary" title="Reply (r)" disabled={starting} onclick={() => draft('reply')}>
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l-6 6 6 6M4 12h11a5 5 0 0 1 5 5" /></svg>Reply
 			</button>
@@ -694,7 +700,7 @@
 				<a href="/compose/{replyId}">Open reply in the composer</a>
 			{/await}
 		</div>
-	{:else}
+	{:else if !sheet}
 		<button class="quick-reply" disabled={starting} onclick={() => draft('reply')}>Reply to this conversation…</button>
 	{/if}
 
@@ -800,30 +806,28 @@
 		cursor: pointer;
 	}
 	.quick-reply:hover { border-color: var(--important); }
-	@media (min-width: 44.01rem) {
-		.secondary {
-			position: absolute;
-			top: calc(100% + 0.35rem);
-			right: 0;
-			width: min(100%, 18rem);
-			max-height: 52dvh;
-			overflow-y: auto;
-			background: var(--surface);
-			box-shadow: var(--shadow);
-			border: 1px solid var(--line);
-			border-radius: var(--radius);
-			z-index: var(--z-dropdown);
-			padding: 0.35rem;
-		}
-		.secondary .btn {
-			width: 100%;
-			text-align: left;
-			justify-content: space-between;
-			border: 0;
-			font-weight: 500;
-			white-space: normal;
-			overflow-wrap: anywhere;
-		}
+	.tools:not(.sheet) .secondary {
+		position: absolute;
+		top: calc(100% + 0.35rem);
+		right: 0;
+		width: min(100%, 18rem);
+		max-height: 52dvh;
+		overflow-y: auto;
+		background: var(--surface);
+		box-shadow: var(--shadow);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		z-index: var(--z-dropdown);
+		padding: 0.35rem;
+	}
+	.tools:not(.sheet) .secondary .btn {
+		width: 100%;
+		text-align: left;
+		justify-content: space-between;
+		border: 0;
+		font-weight: 500;
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	/* A phone: a smaller subject, and the sender as one quiet line with their tag. Changing where
 	   their mail goes, their picture and all their mail are in the sheet behind More. */
@@ -837,16 +841,16 @@
 			color: var(--ink-soft);
 			font-size: 0.92rem;
 		}
-		.tools.more .wide-only, .quick-reply { display: none; }
-		.secondary { display: contents; }
+		.sheet.more .wide-only { display: none; }
+		.sheet .secondary { display: contents; }
 	}
 	/* A phone: the actions would fill the screen above the mail. The main ones sit in a bar at the
 	   bottom, within reach of the thumb; "More" brings up all of them as a sheet above it. */
 	@media (max-width: 44rem) {
-		.tools:not(.more) {
+		.sheet:not(.more) {
 			display: none;
 		}
-		.tools.more {
+		.tools.sheet.more {
 			position: fixed;
 			left: 0;
 			right: 0;
@@ -859,7 +863,7 @@
 			box-shadow: var(--shadow);
 		}
 		/* The sheet is a plain list of actions, one per line, like the phone's own action sheets. */
-		.tools.more {
+		.tools.sheet.more {
 			flex-direction: column;
 			flex-wrap: nowrap;
 			align-items: stretch;
@@ -869,7 +873,7 @@
 			overscroll-behavior: contain;
 			padding: 0.5rem 0.5rem 0.6rem;
 		}
-		.tools.more :global(.btn) {
+		.tools.sheet.more :global(.btn) {
 			justify-content: flex-start;
 			width: 100%;
 			min-height: 2.9rem;
@@ -883,13 +887,13 @@
 			white-space: normal;
 			text-align: left;
 		}
-		.tools.more :global(.btn:active) {
+		.tools.sheet.more :global(.btn:active) {
 			background: var(--paper);
 		}
-		.tools.more :global(.delay) {
+		.tools.sheet.more :global(.delay) {
 			display: block;
 		}
-		.tools.more :global(.btn.danger) {
+		.tools.sheet.more :global(.btn.danger) {
 			color: var(--junk);
 		}
 		.scrim {

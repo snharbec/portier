@@ -109,6 +109,10 @@
 		button, label { min-height: 2.75rem; min-width: 2.75rem; }
 	}
 	@media (max-width: 44rem) {
-		.trigger span, .panes { display: none; }
+		.trigger span { display: none; }
+	}
+	/* No room for a list and a mail at once. */
+	@media (max-width: 39.99rem) {
+		.panes { display: none; }
 	}
 </style>

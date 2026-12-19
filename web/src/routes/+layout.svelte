@@ -111,7 +111,7 @@
 	});
 
 	async function focusSearch(withFilters = false) {
-		if (phone) searchOpen = true;
+		if (phone || edge) searchOpen = true;
 		await tick();
 		if (withFilters) filters?.show();
 		else {
@@ -160,9 +160,42 @@
 	const listPages = ['/', '/important', '/delayed', '/feed', '/archive', '/sent', '/junk', '/trash', '/search'];
 	let roomy = $state(false);
 	let phone = $state(false);
+	/** Too small for a list and a mail at once: mail opens on its own page. */
+	let tiny = $state(false);
 	let explicitSplit = false;
 	/** Height of the top bar, which differs between wide and narrow windows. */
-	let barHeight = $state(57);
+	let headerHeight = $state(57);
+	/** An iPhone Duo keeps a strip of its right edge for the clock, the battery and the camera,
+	 *  closed as well as opened and held sideways. They take only the top of it: the buttons of
+	 *  the top bar stand below them, and the page begins at the top of the screen. */
+	let edge = $state(false);
+	let storedHeight = $state(0);
+	let searchHeight = $state(0);
+	/** What the page has to stay below. With the buttons at the edge, only the search field while
+	 *  it is open, and the notice that the server is away. */
+	const barHeight = $derived(edge ? (app.storedSince ? storedHeight : 0) + (searching ? searchHeight : 0) : headerHeight);
+
+	onMount(() => {
+		// The safe areas are known to style sheets only; an unseen element takes them as padding.
+		const probe = document.createElement('div');
+		probe.style.cssText =
+			'position:fixed;visibility:hidden;pointer-events:none;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)';
+		document.body.append(probe);
+		const measure = () => {
+			const { paddingLeft, paddingRight } = getComputedStyle(probe);
+			// A notch counts at both sides alike; a strip wide enough for buttons is at one only.
+			edge = parseFloat(paddingRight) - parseFloat(paddingLeft) >= 60 && matchMedia('(max-width: 68.99rem)').matches;
+		};
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(probe, { box: 'border-box' });
+		window.addEventListener('resize', measure);
+		return () => {
+			observer.disconnect();
+			window.removeEventListener('resize', measure);
+			probe.remove();
+		};
+	});
 
 	onMount(() => {
 		try {
@@ -176,25 +209,28 @@
 		// A list and a mail side by side need about 900 px; a narrower window stacks them instead.
 		const wide = window.matchMedia('(min-width: 56rem)');
 		const narrow = window.matchMedia('(max-width: 44rem)');
+		const small = window.matchMedia('(max-width: 39.99rem)');
+		// A foldable phone opened and held upright: the mail goes below the list.
+		const unfolded = window.matchMedia('(min-width: 40rem) and (max-width: 44rem) and (min-height: 40rem) and (pointer: coarse)');
 		const update = () => {
 			roomy = wide.matches;
+			tiny = small.matches;
 			phone = narrow.matches;
-			if (!explicitSplit) app.split = roomy ? 'beside' : 'off';
+			if (!explicitSplit) app.split = roomy ? 'beside' : unfolded.matches ? 'below' : 'off';
 		};
 		update();
-		wide.addEventListener('change', update);
-		narrow.addEventListener('change', update);
+		const queries = [wide, narrow, small, unfolded];
+		for (const query of queries) query.addEventListener('change', update);
 		return () => {
-			wide.removeEventListener('change', update);
-			narrow.removeEventListener('change', update);
+			for (const query of queries) query.removeEventListener('change', update);
 		};
 	});
 
 	const onList = $derived(listPages.includes(page.url.pathname));
 	$effect(() => {
-		app.splitActive = !phone && app.split !== 'off' && onList;
+		app.splitActive = !tiny && app.split !== 'off' && onList;
 		const opened = page.url.searchParams.get('open');
-		if (onList && (phone || (!roomy && !explicitSplit)) && opened && /^\d+$/.test(opened)) {
+		if (onList && (tiny || (!roomy && !explicitSplit && app.split === 'off')) && opened && /^\d+$/.test(opened)) {
 			goto(`/thread/${opened}`, { replace: true });
 		}
 	});
@@ -461,9 +497,9 @@
 	<Login />
 {:else}
 	<button class="skip" onclick={() => mainElement?.focus()}>Skip to main content</button>
-	<header bind:offsetHeight={barHeight} class:collapsed={layout.collapsed} style:--header-height="{barHeight}px">
+	<header bind:offsetHeight={headerHeight} class:edge class:collapsed={layout.collapsed} style:--header-height="{barHeight}px">
 		{#if app.storedSince}
-			<p class="stored" role="status">
+			<p class="stored" role="status" bind:offsetHeight={storedHeight}>
 				<strong>The server cannot be reached.</strong>
 				You are reading mail kept on this device, as of {fullDate(app.storedSince / 1000)}. Changing anything
 				needs a connection.
@@ -477,7 +513,13 @@
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM10 5v14M6 9h1M6 12h1" /></svg>
 				</button>
 			</div>
-			<button class="btn primary write" onclick={writeNew} disabled={draftWindow.starting}>{writeLabel}</button>
+			<button class="btn primary write" onclick={writeNew} disabled={draftWindow.starting} aria-label={writeLabel}>
+				{#if edge}
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5zM14.5 6l3 3" /></svg>
+				{:else}
+					{writeLabel}
+				{/if}
+			</button>
 			<button class="place" onclick={() => (menuOpen = !menuOpen)} aria-expanded={menuOpen} aria-controls="places">
 				<span class="current">{here}</span>
 				<span class="wordmark"><img src="/favicon.svg" alt="" width="24" height="24" />Portier</span>
@@ -485,7 +527,7 @@
 					><path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg
 				>
 			</button>
-			<div class="search" class:open={searching}>
+			<div class="search" class:open={searching} bind:offsetHeight={searchHeight} style:--stored="{app.storedSince ? storedHeight : 0}px">
 				<form role="search" onsubmit={(event) => { event.preventDefault(); applySearch(search.query); }}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d={searchIcon} /></svg>
 					<input type="search" bind:this={searchField} bind:value={search.query} oninput={searchTyped}
@@ -520,7 +562,7 @@
 						><path d="M23 4v6h-6M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></svg
 					>
 				</button>
-				{#if onList && !(phone && page.url.pathname === '/search')}<LayoutMenu choose={chooseSplit} list={here} />{/if}
+				{#if onList && !(tiny && page.url.pathname === '/search')}<LayoutMenu choose={chooseSplit} list={here} />{/if}
 			</div>
 		</div>
 	</header>
@@ -569,7 +611,7 @@
 		</button>
 	{/if}
 	{#if tabsShown}
-		<nav class="tabs" aria-label="Places" bind:offsetHeight={tabsHeight}>
+		<nav class="tabs" class:edge aria-label="Places" bind:offsetHeight={tabsHeight}>
 			{#each tabs as place (place.href)}
 				<a
 					href={place.href}
@@ -639,7 +681,7 @@
 			<button class="btn small quiet keys" onclick={() => keyHelp?.toggle()}>Keyboard shortcuts <kbd>?</kbd></button>
 		</p>
 	</nav>
-	<main tabindex="-1" class="column" class:split={showPane} class:stacked={showPane && stacked}
+	<main tabindex="-1" class="column" class:edge class:split={showPane} class:stacked={showPane && stacked}
 		class:dragging
 		bind:this={mainElement}
 		bind:clientWidth={mainWidth}
@@ -1443,6 +1485,12 @@
 	main.split.stacked .list {
 		padding-bottom: 1rem;
 	}
+	/* The end of a mail can be scrolled clear of the round Write button. */
+	@media (max-width: 44rem) {
+		main.split .pane {
+			padding-bottom: 5.5rem;
+		}
+	}
 	main.split.stacked .divider {
 		width: auto;
 		height: 1.25rem;
@@ -1509,6 +1557,116 @@
 		.view button {
 			width: 2.75rem;
 			height: 2.75rem;
+		}
+	}
+	/* The buttons of the top bar in the strip an iPhone Duo keeps at its right edge (see `edge`). */
+	header.edge {
+		position: fixed;
+		inset: 0 0 calc(var(--tabs, 0px) + var(--mailbar, 0px)) auto;
+		box-sizing: border-box;
+		width: env(safe-area-inset-right);
+		/* Below clock and battery; how far they reach is not told to web pages, this is read off
+		   a screenshot of the opened phone. */
+		padding-top: 6.5rem;
+		background: var(--surface);
+		border-bottom: 0;
+		border-left: 1px solid var(--line);
+		overflow-y: auto;
+	}
+	header.edge .bar {
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+		width: auto;
+		min-height: 0;
+		margin: 0;
+		padding: 0 0 0.5rem;
+		/* A container would hold the search field, which is placed on the window. */
+		container: none;
+	}
+	header.edge .place {
+		display: none;
+	}
+	header.edge .write {
+		display: grid;
+		place-items: center;
+		width: 3rem;
+		height: 3rem;
+		padding: 0;
+	}
+	header.edge .write svg {
+		width: 1.35rem;
+		height: 1.35rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+		stroke-linejoin: round;
+	}
+	header.edge .view {
+		flex-direction: column;
+		gap: 0.4rem;
+	}
+	header.edge .view button {
+		width: 3rem;
+		height: 2.75rem;
+		margin: 0;
+	}
+	header.edge .view button.find {
+		display: grid;
+	}
+	header.edge .view :global(.trigger) {
+		justify-content: center;
+		width: 3rem;
+		padding: 0;
+	}
+	header.edge .view :global(.trigger span) {
+		display: none;
+	}
+	header.edge .search,
+	header.edge .stored {
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: env(safe-area-inset-right);
+	}
+	header.edge .search {
+		display: none;
+		top: var(--stored);
+		/* As wide as the page's text; the shadows fill the gutters beside it. */
+		left: calc(1.25rem + env(safe-area-inset-left));
+		right: calc(1.25rem + env(safe-area-inset-right));
+		width: auto;
+		padding-block: 0.5rem;
+		background: var(--surface);
+		box-shadow: -1.25rem 0 var(--surface), 1.25rem 0 var(--surface);
+	}
+	header.edge .search.open {
+		display: block;
+	}
+	main.edge {
+		margin-top: var(--top);
+	}
+	main.edge.split {
+		width: auto;
+		margin-right: env(safe-area-inset-right);
+	}
+	@media (min-width: 54rem) {
+		/* Opened, nothing is in the way at the bottom right. */
+		.tabs.edge {
+			padding-right: 0.25rem;
+		}
+	}
+	@media (max-width: 44rem) {
+		/* Closed: the round button at the bottom writes. The others stand at the lower end, far
+		   from whatever the phone shows at the upper one, and near the thumb. */
+		header.edge .write {
+			display: none;
+		}
+		header.edge {
+			display: flex;
+			flex-direction: column;
+			justify-content: flex-end;
+			align-items: center;
 		}
 	}
 	.toast {

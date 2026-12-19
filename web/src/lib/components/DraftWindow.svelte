@@ -55,7 +55,7 @@
 		position: fixed;
 		z-index: var(--z-fab);
 		bottom: 0;
-		right: var(--gutter);
+		right: calc(var(--gutter) + env(safe-area-inset-right));
 		width: min(36rem, 100vw - 2.5rem);
 		max-height: calc(100dvh - 5rem);
 		display: flex;
