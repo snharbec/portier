@@ -2,6 +2,7 @@
 	import { api, type Message } from '#lib/api.ts';
 	import { notify } from '#lib/app.svelte.ts';
 	import { look } from '#lib/look.svelte.ts';
+	import { FRAME_TOUCH, type FrameTouch } from '#lib/swipe.ts';
 	import { untrack } from 'svelte';
 
 	let { message }: { message: Message } = $props();
@@ -224,6 +225,26 @@ table.portier-scroll{display:block!important;overflow-x:auto!important}`;
 			const copy = new KeyboardEvent('keydown', { key, code, shiftKey, ctrlKey, altKey, metaKey, bubbles: true, cancelable: true });
 			if (!frame?.dispatchEvent(copy)) event.preventDefault();
 		});
+		// Touches on the mail's text reach the page too, so that a swipe sideways over it goes to
+		// the next or previous mail (see ThreadView). Only passed on, never held back: scrolling,
+		// zooming and tapping links in the mail stay as they are.
+		const pass = (phase: FrameTouch['phase']) => (event: TouchEvent) => {
+			const touch = event.touches[0] ?? event.changedTouches[0];
+			const box = frame?.getBoundingClientRect();
+			if (!touch || !box) return;
+			const detail: FrameTouch = {
+				phase,
+				count: event.touches.length,
+				x: box.left + touch.clientX,
+				y: box.top + touch.clientY,
+				target: event.target
+			};
+			dispatchEvent(new CustomEvent(FRAME_TOUCH, { detail }));
+		};
+		doc.addEventListener('touchstart', pass('start'), { passive: true });
+		doc.addEventListener('touchmove', pass('move'), { passive: true });
+		doc.addEventListener('touchend', pass('end'), { passive: true });
+		doc.addEventListener('touchcancel', pass('end'), { passive: true });
 	}
 </script>
 
