@@ -86,8 +86,15 @@
 						? 'Search'
 						: 'Portier')
 	);
-	/** The places a phone has at the bottom of the screen; everything else is under "More". */
-	const tabs = $derived(['/', '/important', '/feed', '/screener'].map((href) => places.find((p) => p.href === href)!));
+	/** The places in the bar at the bottom of a window too narrow for the side bar; everything
+	 *  else is under "More". A phone has room for the first four only: the rest are marked
+	 *  `extra` and shown where the bar is wider (a tablet, a browser window). */
+	const tabs = $derived(
+		['/', '/important', '/feed', '/screener', '/delayed', '/archive', '/sent'].map((href, index) => ({
+			...places.find((p) => p.href === href)!,
+			extra: index >= 4,
+		})),
+	);
 	/** A single mail has its own bar there, and writing needs the room for the keyboard. */
 	const tabsShown = $derived(!page.url.pathname.startsWith('/thread/') && !page.url.pathname.startsWith('/compose/'));
 	const searching = $derived(searchOpen || page.url.pathname === '/search');
@@ -514,7 +521,12 @@
 	{#if tabsShown}
 		<nav class="tabs" aria-label="Places" bind:offsetHeight={tabsHeight}>
 			{#each tabs as place (place.href)}
-				<a href={place.href} aria-current={place.href === page.url.pathname ? 'page' : undefined} onclick={() => (menuOpen = false)}>
+				<a
+					href={place.href}
+					class:extra={place.extra}
+					aria-current={place.href === page.url.pathname ? 'page' : undefined}
+					onclick={() => (menuOpen = false)}
+				>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d={place.icon} /></svg>
 					<span>{place.label}</span>
 					{#if place.badge}<b class:quiet={'quiet' in place}>{place.badge}</b>{/if}
@@ -843,7 +855,11 @@
 		:global(html:has(.bar[role='toolbar'])) .fab {
 			display: none;
 		}
-
+	}
+	/* The bar of places at the bottom: wherever the window is too narrow for the side bar (a
+	   phone, an iPad upright, a narrow browser window), which would otherwise only have the
+	   menu at the top. */
+	@media (max-width: 69rem) {
 		.tabs {
 			position: fixed;
 			left: 0;
@@ -852,7 +868,9 @@
 			/* Above the shade of an open menu, so that More can close it. */
 			z-index: var(--z-bar);
 			display: grid;
-			grid-template-columns: repeat(5, 1fr);
+			/* One column for each place shown, and one for More. */
+			grid-auto-flow: column;
+			grid-auto-columns: 1fr;
 			padding: 0.2rem 0.25rem env(safe-area-inset-bottom);
 			background: color-mix(in srgb, var(--paper) 92%, transparent);
 			backdrop-filter: blur(8px);
@@ -913,6 +931,28 @@
 		.tabs b.quiet {
 			background: var(--line);
 			color: var(--ink);
+		}
+		/* The list of all places opens right above the bar it was opened from (More), as on a
+		   phone. More specific than the rule for wider windows further down, which puts it below
+		   the top bar and leaves out its heading. */
+		nav#places {
+			top: auto;
+			bottom: calc(var(--tabs, 0px) + var(--mailbar, 0px));
+		}
+		nav#places > ul.sheet {
+			max-height: min(85dvh, calc(100dvh - var(--bar, 57px) - var(--tabs, 0px) - var(--mailbar, 0px) - 0.5rem));
+		}
+		#places .sheet-head {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			padding: 0.5rem 0.4rem 0.4rem 0.8rem;
+		}
+	}
+	/* A phone has room for four places beside More. */
+	@media (max-width: 44rem) {
+		.tabs .extra {
+			display: none;
 		}
 	}
 	.place {
@@ -1133,7 +1173,8 @@
 		/* The list as wide as the divider was dragged (see listWidth). */
 		grid-template-columns: var(--list) auto minmax(0, 1fr);
 		/* Exactly the window below the top bar, so only the two columns scroll. */
-		height: calc(100dvh - var(--top));
+		/* Less the bar of places at the bottom, where the window is too narrow for the side bar. */
+		height: calc(100dvh - var(--top) - var(--tabs, 0px));
 		padding-bottom: 0;
 	}
 	main.split .list,
