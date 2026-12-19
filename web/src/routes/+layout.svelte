@@ -665,7 +665,7 @@
 				onpointercancel={dividerUp}
 				onkeydown={dividerKey}
 				ondblclick={dividerReset}
-			></div>
+			><span class="handle"></span></div>
 			<div class="pane" bind:this={pane}>
 				{#if openId}
 					{#key openId}
@@ -1387,6 +1387,42 @@
 	}
 	.divider:focus-visible {
 		outline: none;
+	}
+	.handle {
+		display: none;
+	}
+	/* A finger needs to see where to take hold, and more room to do so than the line gives. */
+	@media (pointer: coarse) {
+		.divider {
+			z-index: var(--z-raised);
+		}
+		.divider::after {
+			content: '';
+			position: absolute;
+			inset: 0 calc(50% - 1.375rem);
+		}
+		.handle {
+			display: block;
+			position: absolute;
+			top: 50%;
+			left: 50%;
+			width: 0.35rem;
+			height: 3rem;
+			transform: translate(-50%, -50%);
+			border-radius: 999px;
+			background: var(--ink-soft);
+			box-shadow: 0 0 0 3px var(--surface);
+		}
+		main.dragging .handle {
+			background: var(--important);
+		}
+		main.split.stacked .divider::after {
+			inset: calc(50% - 1.375rem) 0;
+		}
+		main.split.stacked .handle {
+			width: 3rem;
+			height: 0.35rem;
+		}
 	}
 	/* While dragging, nothing gets selected and the mail's frame does not swallow the pointer. */
 	main.dragging {

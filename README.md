@@ -64,7 +64,7 @@ conversation ends the delay early. Delays are kept in Portier only.
 **Layout** in the top bar lets you choose a list on its own or a reading pane beside or below
 it. Wide windows start with the pane beside the list. Nothing is marked as seen until you open
 it. Each part scrolls on its own; drag the line between them to resize (double-click it for the
-usual size). Narrow windows stack the panes and phones open mail on its own page. Layout also
+usual size); on a touchscreen it has a handle. Narrow windows stack the panes and phones open mail on its own page. Layout also
 sets how the list you are looking at shows its conversations (**Cards**, **Comfortable**,
 **Standard** or **Compact**): each list keeps its own choice, and **Use for all lists** gives
 every list the same. Sender pictures are switched for all lists at once. These choices are kept
