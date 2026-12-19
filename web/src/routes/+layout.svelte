@@ -704,7 +704,7 @@
 		position: fixed;
 		top: calc(0.5rem + env(safe-area-inset-top));
 		left: 0.75rem;
-		transform: translateY(-200%);
+		transform: translateY(calc(-200% - env(safe-area-inset-top)));
 		z-index: var(--z-popover);
 		padding: 0.65rem 1rem;
 		background: var(--surface);
@@ -976,7 +976,7 @@
 			/* One column for each place shown, and one for More. */
 			grid-auto-flow: column;
 			grid-auto-columns: 1fr;
-			padding: 0.2rem 0.25rem env(safe-area-inset-bottom);
+			padding: 0.2rem calc(0.25rem + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(0.25rem + env(safe-area-inset-left));
 			background: color-mix(in srgb, var(--paper) 92%, transparent);
 			backdrop-filter: blur(8px);
 			border-top: 1px solid var(--line);
@@ -1058,6 +1058,37 @@
 	@media (max-width: 44rem) {
 		.tabs .extra {
 			display: none;
+		}
+	}
+	/* Where each place has the width for it, its name stands beside the icon instead of under it:
+	   one slim line, for screens that are wide but not tall (a foldable phone opened, a tablet).
+	   Between the two ranges all eight places show and are too narrow for that. The line also
+	   reaches a little into the strip kept for the phone's home indicator. */
+	@media (min-width: 40rem) and (max-width: 44rem), (min-width: 54rem) and (max-width: 69rem) {
+		.tabs {
+			/* Wider where there is more to say: a long name, a count. */
+			grid-auto-columns: auto;
+			padding-top: 0;
+			padding-bottom: max(0px, env(safe-area-inset-bottom) - 0.75rem);
+		}
+		.tabs a,
+		.tabs button {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 0.35rem;
+			min-width: 0;
+			min-height: 2.75rem;
+			padding-block: 0;
+		}
+		.tabs svg {
+			flex: none;
+			width: 1.2rem;
+			height: 1.2rem;
+		}
+		.tabs b {
+			position: static;
+			flex: none;
 		}
 	}
 	.place {

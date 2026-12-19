@@ -907,7 +907,7 @@
 			bottom: 0;
 			z-index: var(--z-bar);
 			display: flex;
-			padding: 0.2rem 0.25rem env(safe-area-inset-bottom);
+			padding: 0.2rem calc(0.25rem + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(0.25rem + env(safe-area-inset-left));
 			background: color-mix(in srgb, var(--paper) 92%, transparent);
 			backdrop-filter: blur(8px);
 			border-top: 1px solid var(--line);
@@ -940,6 +940,24 @@
 			stroke-width: 1.8;
 			stroke-linejoin: round;
 			stroke-linecap: round;
+		}
+	}
+	/* One slim line where there is the width for it, like the bar of places (+layout.svelte). */
+	@media (min-width: 40rem) and (max-width: 44rem) {
+		.mailbar {
+			padding-top: 0;
+			padding-bottom: max(0px, env(safe-area-inset-bottom) - 0.75rem);
+		}
+		.mailbar button {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 0.35rem;
+			min-height: 2.75rem;
+		}
+		.mailbar svg {
+			width: 1.2rem;
+			height: 1.2rem;
 		}
 	}
 	.page-head .delayed {

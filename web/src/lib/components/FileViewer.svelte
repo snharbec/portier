@@ -243,6 +243,7 @@
 	@media (max-width: 44rem) {
 		dialog { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
 		header, footer { gap: 0.35rem; padding: 0.55rem 0.75rem; }
+		header, footer { padding-inline: calc(0.75rem + env(safe-area-inset-left)) calc(0.75rem + env(safe-area-inset-right)); }
 		header { padding-top: calc(0.55rem + env(safe-area-inset-top)); }
 		footer { padding-bottom: calc(0.55rem + env(safe-area-inset-bottom)); }
 		.what { flex-basis: 100%; }

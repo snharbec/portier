@@ -223,12 +223,13 @@ textarea {
 }
 
 /* Page content spans the window, with a gutter on each side, clear of a phone's rounded
-   corners and notch when it is turned sideways. */
+   corners, notch and controls. Each side keeps clear of its own: the two can differ (a phone
+   with its clock and camera at the right edge), so the column must not simply be centred. */
 .column {
 	width: calc(100% - 2.5rem - env(safe-area-inset-left) - env(safe-area-inset-right));
 	/* Lets page parts adapt to the column they are in (it is narrow in split view). */
 	container: column / inline-size;
-	margin-inline: auto;
+	margin-inline: calc(1.25rem + env(safe-area-inset-left)) calc(1.25rem + env(safe-area-inset-right));
 }
 
 .page-head {
@@ -465,6 +466,7 @@ main:has(> .reading) {
 	}
 	.column {
 		width: calc(100% - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right));
+		margin-inline: calc(1rem + env(safe-area-inset-left)) calc(1rem + env(safe-area-inset-right));
 	}
 	.page-head {
 		padding: 1rem 0 0.6rem;

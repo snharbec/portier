@@ -67,7 +67,7 @@
 		border-color: var(--important);
 	}
 	[popover] {
-		inset: calc(var(--header-height, 57px) + 0.35rem) max(1rem, env(safe-area-inset-right)) auto auto;
+		inset: calc(var(--header-height, 57px) + 0.35rem) calc(1rem + env(safe-area-inset-right)) auto auto;
 		margin: 0;
 		width: min(18rem, 100vw - 2rem);
 		max-height: calc(100dvh - var(--header-height, 57px) - 1rem);
