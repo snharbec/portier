@@ -1,4 +1,4 @@
-//! The setting for forwarding Home mail; the forwarding itself is `mail::forward`.
+//! The setting for forwarding Home mail, and forwarding by hand; the sending itself is `mail::forward`.
 
 use axum::{
     Json,
@@ -91,4 +91,102 @@ pub async fn forward_message(
         forward::send_by_hand(&task, user_id, id, &address, &held_key, held_before).await
     });
     Ok(Json(json!({ "to": to, "undo": token })))
+}
+
+/// Each mail goes out on its own, and mail servers limit how many they take from one sender.
+const MAX_FORWARDS: usize = 100;
+const MAX_SELECTION: usize = 1000;
+
+#[derive(Deserialize)]
+pub struct Selection {
+    /// Whole conversations: every mail in them, as the conversation shows them.
+    #[serde(default)]
+    thread_ids: Vec<i64>,
+    #[serde(default)]
+    message_ids: Vec<i64>,
+}
+
+/// The mails a selection stands for, oldest first, so they arrive in their order. Each mail once,
+/// although copies of it may sit in several folders or accounts. With `newest_only` a conversation
+/// stands for its newest mail, the one its row in a list shows.
+async fn selected(state: &AppState, user_id: i64, selection: &Selection, newest_only: bool) -> ApiResult<Vec<i64>> {
+    if selection.thread_ids.len() + selection.message_ids.len() > MAX_SELECTION {
+        return Err(ApiError::bad_request("too many mails selected at once"));
+    }
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT MIN(m.id) FROM messages m JOIN folders f ON f.id = m.folder_id
+         WHERE m.user_id = ?1 AND f.role != 'limbo'
+           AND (m.id IN (SELECT value FROM json_each(?3))
+                OR (m.thread_id IN (SELECT value FROM json_each(?2))
+                    AND (NOT ?4 OR m.id = (SELECT id FROM messages WHERE thread_id = m.thread_id
+                                           ORDER BY date DESC, id DESC LIMIT 1))))
+         GROUP BY {} ORDER BY MIN(m.date), MIN(m.id)",
+        forward::KEY
+    )))
+    .bind(user_id)
+    .bind(serde_json::to_string(&selection.thread_ids).map_err(anyhow::Error::from)?)
+    .bind(serde_json::to_string(&selection.message_ids).map_err(anyhow::Error::from)?)
+    .bind(newest_only)
+    .fetch_all(&state.db)
+    .await?)
+}
+
+/// How many mails forwarding a selection would send, to be shown before it is done.
+pub async fn count_selected(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(selection): Json<Selection>,
+) -> ApiResult<Json<Value>> {
+    Ok(Json(json!({
+        "all": selected(&state, user.id, &selection, false).await?.len(),
+        "newest": selected(&state, user.id, &selection, true).await?.len(),
+        "limit": MAX_FORWARDS,
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct ForwardSelected {
+    #[serde(flatten)]
+    selection: Selection,
+    to: String,
+    #[serde(default)]
+    newest_only: bool,
+}
+
+/// Forwards the selected mails, each as a mail of its own. They go out once the time to undo
+/// has passed. This leaves the marks of the Home forwarding alone: it is about another address.
+pub async fn forward_selected(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(input): Json<ForwardSelected>,
+) -> ApiResult<Json<Value>> {
+    let recipients = smtp::parse_recipients(&input.to).map_err(|e| ApiError::bad_request(e.to_string()))?;
+    if recipients.is_empty() {
+        return Err(ApiError::bad_request("say whom to forward the mails to"));
+    }
+    let to = recipients
+        .iter()
+        .map(|m| m.email.to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let ids = selected(&state, user.id, &input.selection, input.newest_only).await?;
+    if ids.is_empty() {
+        return Err(ApiError::not_found());
+    }
+    if ids.len() > MAX_FORWARDS {
+        return Err(ApiError::bad_request(format!(
+            "these are {} mails; at most {MAX_FORWARDS} can be forwarded at once",
+            ids.len()
+        )));
+    }
+    let mails = ids.len();
+    let (task, user_id, address) = (state.clone(), user.id, to.clone());
+    // Nothing is put back to undo this: until the time is up, nothing has happened.
+    let token = undo::hold(&state, user.id, vec![], async move {
+        if let Err(e) = forward::enqueue(&task, user_id, &ids, &address).await {
+            tracing::error!(user_id, "selected mail not forwarded: {e:#}");
+            task.notify(user_id, "forward_failed");
+        }
+    });
+    Ok(Json(json!({ "to": to, "mails": mails, "undo": token })))
 }

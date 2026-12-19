@@ -3,6 +3,7 @@
 	import { mailAction } from '#lib/swipe.ts';
 	import DelayMenu from './DelayMenu.svelte';
 	import FolderPicker from './FolderPicker.svelte';
+	import ForwardDialog from './ForwardDialog.svelte';
 
 	let {
 		threadIds = [],
@@ -93,6 +94,7 @@
 	});
 	let error = $state('');
 	let picker: FolderPicker;
+	let forwarder: ForwardDialog;
 
 	type Action = 'read' | 'unread' | 'important' | 'unimportant' | 'delay' | 'undelay' | 'archive' | 'trash' | 'untrash' | 'move';
 
@@ -112,6 +114,10 @@
 	async function move() {
 		const choice = await picker.choose(accountIds, things);
 		if (choice) await run('move', `Moved to ${choice.folder}:`, { account_id: choice.accountId, folder: choice.folder });
+	}
+
+	async function forward() {
+		if (await forwarder.open({ threadIds, messageIds })) ondone();
 	}
 </script>
 
@@ -149,6 +155,7 @@
 		{#if archivable}
 			<button class="btn small" disabled={busy} onclick={() => run('archive', 'Archived:')}>Archive</button>
 		{/if}
+		<button class="btn small" disabled={busy} onclick={forward}>Forward</button>
 		<button class="btn small" disabled={busy} onclick={move}>Move to folder</button>
 		{#if threadIds.length}
 			<a class="btn small" href={withToken(`/api/export/mail?threads=${threadIds.join(',')}`)} download title="Download as an mbox file">
@@ -170,6 +177,7 @@
 {/if}
 
 <FolderPicker bind:this={picker} />
+<ForwardDialog bind:this={forwarder} />
 
 <style>
 	.bar {

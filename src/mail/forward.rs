@@ -5,6 +5,8 @@
 //! the original quoted and its attachments attached; answers go to the original sender. The
 //! original itself is not resent under its sender's name: mail servers rightly refuse mail
 //! that claims a sender whose domain did not send it.
+//!
+//! Mails selected in a list are forwarded the same way to anyone, through a queue.
 
 use std::time::Duration;
 
@@ -24,9 +26,11 @@ use crate::{
 /// is for what is new.
 const FRESH_SECONDS: i64 = 7 * 24 * 3600;
 const BATCH: i64 = 20;
+/// How long a selected mail is tried while its mail server cannot be reached.
+const GIVE_UP_SECONDS: i64 = 24 * 3600;
 
 /// What a forward is remembered by: the Message-ID, or the row for mail without one.
-const KEY: &str = "CASE WHEN m.message_id != '' THEN m.message_id ELSE 'row:' || m.id END";
+pub(crate) const KEY: &str = "CASE WHEN m.message_id != '' THEN m.message_id ELSE 'row:' || m.id END";
 
 #[derive(sqlx::FromRow)]
 struct Due {
@@ -228,10 +232,86 @@ pub async fn send_by_hand(state: &AppState, user_id: i64, message_id: i64, to: &
     state.notify(user_id, "mail");
 }
 
-/// Works through the mail that is due whenever new mail arrives or a sender is let into Home,
-/// and once a minute besides.
+/// Puts selected mails in line to be forwarded to `recipients`, one forward for each.
+pub async fn enqueue(state: &AppState, user_id: i64, message_ids: &[i64], recipients: &str) -> Result<()> {
+    let mut tx = state.db.begin().await?;
+    for id in message_ids {
+        sqlx::query("INSERT INTO forward_queue (user_id, message_id, recipients, added_at) VALUES (?, ?, ?, ?)")
+            .bind(user_id)
+            .bind(id)
+            .bind(recipients)
+            .bind(now())
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    state.forward.notify_one();
+    Ok(())
+}
+
+#[derive(sqlx::FromRow)]
+struct Queued {
+    id: i64,
+    user_id: i64,
+    message_id: i64,
+    recipients: String,
+    added_at: i64,
+    /// Missing when the mail is gone.
+    account_id: Option<i64>,
+}
+
+/// Sends the selected mails that are in line, one after the other. A mail leaves the line only
+/// after it went out, so a process that dies loses none (at worst the one being sent goes out
+/// twice). When a mail server cannot be reached its mails wait for the next round; a mail that
+/// failed goes to the back, so it does not hold up the others.
+pub async fn send_queued(state: &AppState) -> Result<()> {
+    let queued: Vec<Queued> = sqlx::query_as(
+        "SELECT q.id, q.user_id, q.message_id, q.recipients, q.added_at, m.account_id
+         FROM forward_queue q LEFT JOIN messages m ON m.id = q.message_id
+         ORDER BY q.tries, q.id",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    let mut later: Vec<i64> = Vec::new();
+    let mut failed: Vec<i64> = Vec::new();
+    for mail in queued {
+        if mail.account_id.is_some_and(|account| later.contains(&account)) {
+            continue;
+        }
+        if let Err(e) = send(state, mail.user_id, mail.message_id, &mail.recipients).await {
+            let message = mail.message_id;
+            if e.is::<TryLater>() && now() - mail.added_at < GIVE_UP_SECONDS {
+                tracing::warn!(user_id = mail.user_id, message, "forward waits: {e:#}");
+                sqlx::query("UPDATE forward_queue SET tries = tries + 1 WHERE id = ?")
+                    .bind(mail.id)
+                    .execute(&state.db)
+                    .await?;
+                later.extend(mail.account_id);
+                continue;
+            }
+            tracing::warn!(user_id = mail.user_id, message, "forward not sent: {e:#}");
+            failed.push(mail.user_id);
+        }
+        sqlx::query("DELETE FROM forward_queue WHERE id = ?")
+            .bind(mail.id)
+            .execute(&state.db)
+            .await?;
+    }
+    failed.sort_unstable();
+    failed.dedup();
+    for user_id in failed {
+        state.notify(user_id, "forward_failed");
+    }
+    Ok(())
+}
+
+/// Works through the mail that is due whenever new mail arrives, a sender is let into Home or
+/// selected mail is put in line, and once a minute besides.
 pub async fn run(state: AppState) {
     loop {
+        if let Err(e) = send_queued(&state).await {
+            tracing::warn!("forwarding selected mail: {e:#}");
+        }
         let wait = match round(&state).await {
             Ok(()) => Duration::from_secs(60),
             Err(e) => {

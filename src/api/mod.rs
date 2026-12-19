@@ -44,6 +44,8 @@ pub fn router() -> Router<AppState> {
         .route("/accounts/{id}", put(accounts::update).delete(accounts::delete))
         .route("/accounts/{id}/folders", get(accounts::folders))
         .route("/mail/actions", post(bulk::apply))
+        .route("/mail/forward", post(forward::forward_selected))
+        .route("/mail/forward/count", post(forward::count_selected))
         .route("/undo/{token}", post(mail::undo))
         .route("/screener", get(mail::screener))
         .route("/senders", get(mail::senders))
@@ -1703,6 +1705,124 @@ mod tests {
         // Another user's mail cannot be forwarded.
         let (status, _, _) = call(&app, "POST", "/api/messages/99999/forward-home", Some(&cookie), None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn selected_mails_are_forwarded_one_by_one() {
+        let (app, state) = test_app().await;
+        let admin = json!({ "email": "admin@example.org", "password": "password1" });
+        let (_, cookie, _) = call(&app, "POST", "/api/register", None, Some(admin)).await;
+        let cookie = cookie.unwrap();
+        let (thread, first, _) = seed_mail(&state, 1).await;
+        let db = &state.db;
+        let (port, mails) = fake_smtp().await;
+        let use_port = async |port: u16| {
+            sqlx::query("UPDATE accounts SET smtp_host = '127.0.0.1', smtp_port = ?, password_enc = ?")
+                .bind(port)
+                .bind(crypto::encrypt(&state.config.master_key, "secret").unwrap())
+                .execute(db)
+                .await
+                .unwrap();
+        };
+        use_port(port).await;
+        // A second mail in the conversation, stored twice.
+        for uid in [2, 3] {
+            sqlx::query(
+                "INSERT INTO messages (user_id, account_id, folder_id, uid, thread_id, message_id, from_addr,
+                     subject, date, body_text)
+                 VALUES (1, 1, 1, ?, ?, 'm2@example.com', 'bob@example.com', 'Second', 2, 'more words')",
+            )
+            .bind(uid)
+            .bind(thread)
+            .execute(db)
+            .await
+            .unwrap();
+        }
+        let post = async |path: &str, body: Value| call(&app, "POST", path, Some(&cookie), Some(body)).await;
+        let waiting = async || -> i64 {
+            sqlx::query_scalar("SELECT COUNT(*) FROM forward_queue")
+                .fetch_one(db)
+                .await
+                .unwrap()
+        };
+        let time_is_up = async || tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        let send = async || crate::mail::forward::send_queued(&state).await.unwrap();
+
+        // The copy does not count, and a mail selected along with its conversation neither.
+        let both = json!({ "thread_ids": [thread], "message_ids": [first] });
+        let (_, _, count) = post("/api/mail/forward/count", both).await;
+        assert_eq!((&count["all"], &count["newest"]), (&json!(2), &json!(2)));
+        let (_, _, count) = post("/api/mail/forward/count", json!({ "thread_ids": [thread] })).await;
+        assert_eq!((&count["all"], &count["newest"]), (&json!(2), &json!(1)));
+
+        // Needs a valid address and mail of one's own.
+        for to in ["", " , ", "nobody"] {
+            let (status, _, _) = post("/api/mail/forward", json!({ "thread_ids": [thread], "to": to })).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{to:?}");
+        }
+        let (status, _, _) = post(
+            "/api/mail/forward",
+            json!({ "message_ids": [9999], "to": "eve@example.net" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        // Undone in time: nothing goes out.
+        let all = json!({ "thread_ids": [thread], "to": "Eve <eve@example.net>; max@example.net" });
+        let (status, _, answer) = post("/api/mail/forward", all.clone()).await;
+        assert_eq!(status, StatusCode::OK);
+        let undo = format!("/api/undo/{}", answer["undo"].as_str().unwrap());
+        assert_eq!(post(&undo, json!({})).await.0, StatusCode::OK);
+        time_is_up().await;
+        assert_eq!(waiting().await, 0);
+
+        // Two mails, oldest first, each to everyone named and answered to its own sender.
+        let (_, _, answer) = post("/api/mail/forward", all.clone()).await;
+        assert_eq!(answer["mails"], 2);
+        assert_eq!(answer["to"], "eve@example.net, max@example.net");
+        time_is_up().await;
+        send().await;
+        {
+            let sent = mails.lock().unwrap();
+            assert_eq!(sent.len(), 2, "{sent:?}");
+            for (mail, subject, from) in [
+                (&sent[0], "Subject: Fwd: Secret", "Reply-To: anna@example.com"),
+                (&sent[1], "Subject: Fwd: Second", "Reply-To: bob@example.com"),
+            ] {
+                assert!(mail.contains(subject) && mail.contains(from), "{mail}");
+                assert!(mail.contains("To: eve@example.net, max@example.net"), "{mail}");
+            }
+        }
+        assert_eq!(waiting().await, 0);
+        let marks: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM home_forwards")
+            .fetch_one(db)
+            .await
+            .unwrap();
+        assert_eq!(marks, 0, "the Home forwarding is not told");
+
+        // Only the newest mail, and a mail server that is away at first.
+        use_port(1).await;
+        let newest = json!({ "thread_ids": [thread], "to": "eve@example.net", "newest_only": true });
+        let (_, _, answer) = post("/api/mail/forward", newest).await;
+        assert_eq!(answer["mails"], 1);
+        time_is_up().await;
+        send().await;
+        assert_eq!((waiting().await, mails.lock().unwrap().len()), (1, 2));
+        use_port(port).await;
+        send().await;
+        assert_eq!(waiting().await, 0);
+        assert!(mails.lock().unwrap()[2].contains("Subject: Fwd: Second"));
+
+        // Not away but for too long: given up.
+        use_port(1).await;
+        post("/api/mail/forward", all).await;
+        time_is_up().await;
+        sqlx::query("UPDATE forward_queue SET added_at = 1")
+            .execute(db)
+            .await
+            .unwrap();
+        send().await;
+        assert_eq!((waiting().await, mails.lock().unwrap().len()), (0, 3));
     }
 
     #[tokio::test]

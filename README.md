@@ -109,6 +109,12 @@ mark them seen or unseen, move them to the account's Trash folder, or move them 
 on the mail server. Portier mirrors only Inbox, Sent, Junk, Archive and Trash, so mail moved elsewhere
 leaves its views and stays on the server.
 
+"Forward" in the same bar sends the selected mails to anyone, each as a mail of its own: the
+original quoted with its attachments, answers going to the original sender. A selected
+conversation stands for all its mails or, if you tick it, only its newest one; the dialog says how
+many will go out, at most 100 at once. They wait in a queue that survives a restart, and are tried
+for a day while the mail server cannot be reached.
+
 Rows in the mail lists and search results can also be slid left or right, by finger or mouse.
 Each direction's actions (seen/unseen, archive, move to folder, move to Trash) are chosen per user under
 Settings: one action is performed on release, several are offered as buttons.

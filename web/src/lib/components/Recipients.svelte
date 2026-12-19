@@ -84,6 +84,8 @@
 			event.preventDefault();
 			commit(suggestions[selected]?.address ?? text);
 		} else if (event.key === 'Escape') {
+			// In a dialog the first Escape closes the suggestions, the next one the dialog.
+			if (suggestions.length) event.preventDefault();
 			suggestions = [];
 			selected = -1;
 		} else if (event.key === 'Backspace' && !text && editing === null && addresses.length) {
