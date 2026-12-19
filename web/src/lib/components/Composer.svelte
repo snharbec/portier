@@ -6,7 +6,7 @@
 	import Recipients from './Recipients.svelte';
 	import MessageCard from '#lib/components/MessageCard.svelte';
 	import { displayName, fileSize } from '#lib/format.ts';
-	import { fillTemplate, preview, triggerWord } from '#lib/templates.ts';
+	import { fillTemplate, plainWord, preview } from '#lib/templates.ts';
 	import { refreshTemplates, templateLibrary } from '#lib/templateLibrary.svelte.ts';
 	import { onMount, tick } from 'svelte';
 
@@ -123,7 +123,7 @@
 			});
 			return false;
 		}
-		const template = templates.triggers.get(triggerWord(word));
+		const template = templates.triggers.get(plainWord(word));
 		if (!template) return false;
 		useTemplate(template, replace);
 		return true;
@@ -357,7 +357,7 @@
 						{:else if templates.error}
 							<p role="alert">{templates.error} <button class="btn small" onclick={refreshTemplates}>Retry</button></p>
 						{:else if templates.items.length}
-							<p class="muted">Type a unique first word and press Space or Enter, or choose a template below.</p>
+							<p class="muted">Start a paragraph with a template’s first word and press Space or Enter, or choose one below.</p>
 							<ul aria-label="Templates">
 								{#each templates.items as template (template.id)}
 									<li>

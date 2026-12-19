@@ -59,7 +59,7 @@
 			title: 'Writing a mail',
 			keys: [
 				[['Ctrl', 'Return'], 'Send the mail'],
-				[['Space'], 'After a template’s first word, insert it (also Enter)'],
+				[['Space'], 'After a template’s first word at the start of a paragraph, insert it (also Enter)'],
 				[['Ctrl', 'Z'], 'Undo an insertion (Cmd Z on Mac)'],
 				[['↓'], 'Next suggested recipient (↑ previous)'],
 				[['Enter'], 'Take the picked recipient (also Tab)']

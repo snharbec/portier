@@ -17,7 +17,7 @@
 	}: {
 		value?: string;
 		onchange?: () => void;
-		/** Only mail composers handle typed words, never the template editor itself. */
+		/** The first word of a paragraph was typed. Only for mail composers, never the template editor. */
 		onword?: (word: string, replace: (html: string) => boolean) => boolean;
 		/** Puts the cursor into the text as soon as the editor is there. */
 		autofocus?: boolean;
@@ -64,11 +64,10 @@
 		const offset = cursor.parentOffset;
 		const block = cursor.parent;
 		if (offset < block.content.size && !/^\s/.test(block.textBetween(offset, offset + 1, '', '\ufffc'))) return false;
-		// Names have at most 40 Unicode characters. Read one more code unit for the boundary.
-		const start = Math.max(0, offset - 81);
-		const before = block.textBetween(start, offset, '', '\ufffc');
-		const word = /\S+$/.exec(before)?.[0];
-		if (!word || (start && word.length === before.length)) return false;
+		// Only at the start of a paragraph: templates begin with everyday words, which in the
+		// middle of a sentence are just that.
+		const word = /^\s*(\S+)$/.exec(block.textBetween(0, offset, '', '\ufffc'))?.[1];
+		if (!word) return false;
 		const to = cursor.pos;
 		const from = to - word.length;
 		return onword(word, (html) => {

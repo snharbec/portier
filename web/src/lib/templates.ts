@@ -1,23 +1,26 @@
 // Filling in a template: its placeholders get the recipient's name and today's date.
 import type { MailTemplate } from './api.ts';
 
-export function triggerWord(name: string) {
-	return name.trim().split(/\s+/, 1)[0].normalize('NFC').toLowerCase();
+/** A word as it is compared: without the punctuation around it, and whatever its case. */
+export function plainWord(word: string): string {
+	return word.normalize('NFC').toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
 }
 
-/** Exact single-word names win. Never guess between equally good matches. */
+/**
+ * The word that inserts a template when a paragraph starts with it: the first one of its text.
+ * Placeholders are passed over, since what they stand for changes. Empty when there is no word.
+ */
+export function triggerWord(html: string): string {
+	const text = preview(html).replace(/\{\s*(first name|last name|name|date|cursor)\s*\}/gi, ' ');
+	return text.split(/\s+/).map(plainWord).find(Boolean) ?? '';
+}
+
+/** Which template each word inserts; null when several start with it: never guess between them. */
 export function templateTriggers(templates: MailTemplate[]) {
 	const triggers = new Map<string, MailTemplate | null>();
-	const exact = new Set<string>();
 	for (const template of templates) {
-		const word = triggerWord(template.name);
-		if (!word) continue;
-		const single = !/\s/.test(template.name.trim());
-		if (exact.has(word) && !single) continue;
-		if (single && !exact.has(word)) {
-			exact.add(word);
-			triggers.set(word, template);
-		} else triggers.set(word, triggers.has(word) ? null : template);
+		const word = triggerWord(template.body_html);
+		if (word) triggers.set(word, triggers.has(word) ? null : template);
 	}
 	return triggers;
 }

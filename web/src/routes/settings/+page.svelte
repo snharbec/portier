@@ -1196,7 +1196,7 @@
 		<h2>Mail templates</h2>
 		{#if templateId === null}<button class="btn primary" onclick={() => editTemplate(null)}>New template</button>{/if}
 	</div>
-	<p class="muted">In a message, type the first word of a template name and press Space or Enter. The first match expands automatically. Use a unique word, like <strong>followup</strong>, to avoid accidental matches.</p>
+	<p class="muted">In a message, start a paragraph with the first word of a template’s text and press Space or Enter: the word is replaced by the template, once per message. Templates that start with the same word are only inserted with the Template button.</p>
 	{#if templates.error}
 		<p class="error" role="alert">{templates.error} <button class="btn small" onclick={refreshTemplates}>Retry</button></p>
 	{:else if templates.loading}
@@ -1204,7 +1204,7 @@
 	{:else if templates.items.length}
 		<ul class="groups saved-templates">
 			{#each templates.items as template (template.id)}
-				{@const word = triggerWord(template.name)}
+				{@const word = triggerWord(template.body_html)}
 				<li>
 					<div>
 						<strong>{template.name}</strong>
@@ -1212,7 +1212,7 @@
 						{#if templates.triggers.get(word)?.id === template.id}
 							<span class="trigger">Type <kbd>{word}</kbd> + Space</span>
 						{:else}
-							<span class="muted">Manual only · shared first word</span>
+							<span class="muted">Template button only · {word ? `others start with “${word}” too` : 'no first word'}</span>
 						{/if}
 					</div>
 					{#if deletingTemplate === template.id}
@@ -1234,10 +1234,6 @@
 				Name
 				<input bind:value={templateName} maxlength="40" placeholder="e.g. Thanks for applying" autocomplete="off" />
 			</label>
-			{#if templateName.trim()}
-				{@const word = triggerWord(templateName)}
-				<span class="trigger">First word: <kbd>{word}</kbd></span>
-			{/if}
 			<p class="muted">Use {placeholders.join(', ')} for the first recipient’s name and today’s date. Put {'{cursor}'} where you want to go on writing.</p>
 			<div class="field">
 				Text
@@ -1247,6 +1243,15 @@
 					</div>
 				{/key}
 			</div>
+			{#if triggerWord(templateBody)}
+				{@const word = triggerWord(templateBody)}
+				{@const others = templates.items.filter((t) => t.id !== templateId && triggerWord(t.body_html) === word)}
+				{#if others.length}
+					<span class="muted">“{word}” also starts {others.map((t) => t.name).join(', ')}: these are only inserted with the Template button.</span>
+				{:else}
+					<span class="trigger">Type <kbd>{word}</kbd> + Space to insert it</span>
+				{/if}
+			{/if}
 			<div class="actions">
 				<button class="btn primary" disabled={templateBusy}>{templateId ? 'Save template' : 'Add template'}</button>
 				<button type="button" class="btn" onclick={() => (templateId = null)}>Cancel</button>

@@ -80,10 +80,11 @@ read other mail, and again to resume. On phones the draft opens on its own page.
 or groups in To, Cc or Bcc, or separate addresses with commas or semicolons. Click an address
 to edit it. Drop files into a draft or choose **Attach files**. **Save and close** keeps it in Drafts.
 
-In **Settings → Writing**, give each template a distinct first word. In the message body,
-type that word and press Space or Enter. For example, `thanks` inserts **Thanks for applying**.
-The first matching word expands once while composing; case does not matter. An exact name wins.
-If several names start with the same word and none matches exactly, use **Template** to pick one.
+Templates (**Settings → Writing**) insert themselves by the first word of their text: start a
+paragraph with that word and press Space or Enter. For example, `thank` inserts a template that
+begins "Thank you for applying". Case and punctuation do not matter, and placeholders at the start
+are passed over. This happens once per message. When several templates start with the same word
+none is guessed; use **Template** to pick one.
 Formatting and placeholders work as with manual insertion. Undo with `Ctrl+Z` or `Cmd+Z`.
 Write `{cursor}` in a template where you want to go on writing: the cursor lands there and the
 mark is taken out of the mail.
