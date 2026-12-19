@@ -1,5 +1,6 @@
 //! Templates: texts kept for mail written again and again. The composer puts one into the text
-//! of a draft, filling in `{first name}`, `{name}` and `{date}` as it does.
+//! of a draft, filling in `{first name}`, `{name}` and `{date}` as it does, and leaves the cursor
+//! where `{cursor}` was.
 
 use axum::{
     Json,

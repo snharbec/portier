@@ -25,6 +25,9 @@ export function templateTriggers(templates: MailTemplate[]) {
 /** The placeholders a template may hold, as shown in Settings. */
 export const placeholders = ['{first name}', '{last name}', '{name}', '{date}'];
 
+/** Marks where writing continues once the template is in the mail; the editor takes it out. */
+export const cursorMark = /\{\s*cursor\s*\}/gi;
+
 const escape = (text: string) =>
 	text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 

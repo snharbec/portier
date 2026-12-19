@@ -1238,7 +1238,7 @@
 				{@const word = triggerWord(templateName)}
 				<span class="trigger">First word: <kbd>{word}</kbd></span>
 			{/if}
-			<p class="muted">Use {placeholders.join(', ')} for the first recipient’s name and today’s date.</p>
+			<p class="muted">Use {placeholders.join(', ')} for the first recipient’s name and today’s date. Put {'{cursor}'} where you want to go on writing.</p>
 			<div class="field">
 				Text
 				{#key templateId}

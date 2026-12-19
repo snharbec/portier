@@ -85,6 +85,8 @@ type that word and press Space or Enter. For example, `thanks` inserts **Thanks 
 The first matching word expands once while composing; case does not matter. An exact name wins.
 If several names start with the same word and none matches exactly, use **Template** to pick one.
 Formatting and placeholders work as with manual insertion. Undo with `Ctrl+Z` or `Cmd+Z`.
+Write `{cursor}` in a template where you want to go on writing: the cursor lands there and the
+mark is taken out of the mail.
 
 **Nice to know** opens as a collection of newsletter cards. Choose another density under
 **Layout** for the usual conversation list, or **Cards** for any other list. Every view supports

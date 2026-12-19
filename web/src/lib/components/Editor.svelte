@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { Editor } from '@tiptap/core';
 	import { closeHistory } from '@tiptap/pm/history';
+	import { TextSelection, type Transaction } from '@tiptap/pm/state';
 	import Placeholder from '@tiptap/extension-placeholder';
 	import StarterKit from '@tiptap/starter-kit';
 	import { onMount } from 'svelte';
+	import { cursorMark } from '#lib/templates.ts';
 
 	let {
 		value = $bindable(''),
@@ -30,6 +32,29 @@
 	/** The cursor was put into the text at some point: what is inserted goes where it was left. */
 	let touched = false;
 	let edited = false;
+
+	/**
+	 * Takes each {cursor} out of what was just inserted between `from` and `to`, and with `move`
+	 * puts the cursor where the first one was. Part of the insertion's own transaction: the mark is
+	 * never saved with the draft, and one undo takes back everything.
+	 */
+	function placeCursor(tr: Transaction, from: number, to: number, move: boolean) {
+		const marks: { from: number; to: number }[] = [];
+		tr.doc.nodesBetween(from, to, (node, pos) => {
+			if (!node.isTextblock) return true;
+			// Read per paragraph, so a mark that is partly bold is found too.
+			const text = node.textBetween(0, node.content.size, '', '\ufffc');
+			for (const found of text.matchAll(cursorMark)) {
+				const start = pos + 1 + found.index;
+				const end = start + found[0].length;
+				if (start >= from && end <= to) marks.push({ from: start, to: end });
+			}
+			return false;
+		});
+		for (const mark of marks.toReversed()) tr.delete(mark.from, mark.to);
+		if (move && marks.length) tr.setSelection(TextSelection.create(tr.doc, marks[0].from)).scrollIntoView();
+		return true;
+	}
 
 	function expandWord() {
 		const instance = editor;
@@ -60,8 +85,13 @@
 			const atTrigger = selection.empty && selection.from === to;
 			// Leave subsequent typing outside the last paragraph's formatting. If the
 			// writer has already kept typing, ProseMirror preserves that suffix instead.
-			const content = atTrigger && end.parentOffset === end.parent.content.size ? html + '<p></p>' : html;
-			const inserted = instance.commands.insertContentAt(range, content, { updateSelection: atTrigger });
+			// With a {cursor} typing goes on there, so that paragraph is not needed.
+			const goesOn = atTrigger && end.parentOffset === end.parent.content.size && html.search(cursorMark) < 0;
+			const inserted = instance
+				.chain()
+				.insertContentAt(range, goesOn ? html + '<p></p>' : html, { updateSelection: atTrigger })
+				.command(({ tr }) => placeCursor(tr, range.from, tr.mapping.map(range.to), atTrigger))
+				.run();
 			instance.view.dispatch(closeHistory(instance.state.tr));
 			return inserted;
 		});
@@ -101,13 +131,24 @@
 		return () => editor?.destroy();
 	});
 
-	/** Puts formatted text where the cursor is (at the end when the text was never clicked into). */
+	/**
+	 * Puts formatted text where the cursor is (at the end when the text was never clicked into).
+	 * The cursor ends up after it, or where the text says {cursor}.
+	 */
 	export function insert(html: string) {
 		if (!editor) return;
+		let from = 0;
+		let to = 0;
 		editor
 			.chain()
 			.focus(touched ? undefined : 'end')
+			.command(({ tr }) => {
+				({ from, to } = tr.selection);
+				return true;
+			})
 			.insertContent(html)
+			// An empty paragraph is replaced as a whole, so the text may start one position earlier.
+			.command(({ tr }) => placeCursor(tr, Math.max(0, from - 1), tr.mapping.map(to), true))
 			.run();
 	}
 
