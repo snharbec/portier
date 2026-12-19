@@ -54,7 +54,7 @@
 		<span class="meta">
 			<span class="who" title={message.from.address}>{who}</span>
 			{#if expanded}
-				<span class="to">to {recipients || 'undisclosed recipients'}</span>
+				<span class="to">{message.from.address}</span>
 			{:else}
 				<span class="to">{message.body_text.slice(0, 140)}</span>
 			{/if}
@@ -64,8 +64,9 @@
 
 	{#if expanded}
 		<div class="body">
-			{#if message.from.address}
-				<p class="address">
+			<details class="address">
+				<summary>To {recipients || 'undisclosed recipients'}</summary>
+				{#if message.from.address}
 					<button
 						onclick={() => copyText(message.from.address)}
 						title="Copy address"
@@ -74,8 +75,13 @@
 						{message.from.address}
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v11H9zM5 15V4h10" /></svg>
 					</button>
-				</p>
-			{/if}
+				{/if}
+				{#each [{ label: 'To', addresses: message.to }, { label: 'Cc', addresses: message.cc }] as { label, addresses }}
+					{#each addresses as recipient}
+						<div>{label}: {displayName(recipient.name, recipient.address)} &lt;{recipient.address}&gt;</div>
+					{/each}
+				{/each}
+			</details>
 			{#if showSubject}
 				<h2><a href="/thread/{message.thread_id}">{message.subject || '(no subject)'}</a></h2>
 			{/if}
@@ -170,20 +176,24 @@
 		padding: 0 1rem 1rem;
 	}
 	.address {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 0.25rem 0.5rem;
-		margin: -0.35rem 0 0.75rem;
-		font-size: 0.875rem;
+		margin: -0.65rem 0 1.25rem 3.125rem;
+		font-size: var(--small);
 		color: var(--ink-soft);
+		overflow-wrap: anywhere;
 	}
+	.address summary {
+		cursor: pointer;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.address summary:hover { color: var(--important); }
 	.address button {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.4rem;
 		padding: 0.1rem 0.4rem;
-		margin-left: 2.9rem;
+		max-width: 100%;
 		border: 0;
 		border-radius: 6px;
 		background: none;
@@ -241,6 +251,11 @@
 		padding-top: 0.9rem;
 		border-top: 1px solid var(--line);
 	}
+	@container reader (min-width: 0px) {
+		article { border: 0; border-radius: 0; border-top: 1px solid var(--line); }
+		.head, .body { padding-inline: 0; }
+		.head:focus-visible { outline-offset: -2px; }
+	}
 	/* A phone: a tighter card. The address sits close under the name, files are smaller tiles,
 	   and the actions of an earlier mail are quiet links (the bar at the bottom answers the last). */
 	@media (max-width: 44rem) {
@@ -251,11 +266,10 @@
 			padding: 0 0.85rem 0.85rem;
 		}
 		.address {
-			margin: -0.55rem 0 0.6rem;
+			margin: -0.55rem 0 0.8rem 3.125rem;
 			font-size: 0.8rem;
 		}
 		.address button {
-			margin-left: 2.55rem;
 			padding-inline: 0.3rem;
 		}
 		.previews {

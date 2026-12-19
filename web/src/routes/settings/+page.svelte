@@ -11,9 +11,19 @@
 	import SenderPicture from '#lib/components/SenderPicture.svelte';
 	import { displayName, fullDate } from '#lib/format.ts';
 	import { look, modes, setLook, themes } from '#lib/look.svelte.ts';
-	import { placeholders, preview } from '#lib/templates.ts';
+	import { placeholders, preview, triggerWord } from '#lib/templates.ts';
+	import { refreshTemplates, templateLibrary } from '#lib/templateLibrary.svelte.ts';
 
 	// ---- The aspects of the settings, chosen on the left ----
+	const icons: Record<string, string> = {
+		mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
+		people: 'M15 20a6 6 0 0 0-12 0M9 4a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7M16 5a3 3 0 0 1 0 6M17 14q4 1 4 6',
+		writing: 'M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5zM14.5 6l3 3',
+		reading: 'M12 6Q7 3 3 5v14q4-2 9 1 5-3 9-1V5q-4-2-9 1v14',
+		device: 'M3 4h18v13H3zM12 17v3M8 20h8',
+		backup: 'M4 6h16v4H4zM5 10v10h14V10M10 14h4',
+		access: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3'
+	};
 	/** Each aspect is a few sections of this page; only the chosen aspect is shown. */
 	const aspects = $derived([
 		{ id: 'mail', name: 'Mail accounts', hint: 'Where your mail comes from and goes out', sections: ['accounts'] },
@@ -294,6 +304,7 @@
 			}
 			if (file?.portier_settings !== 1) throw new Error('This is not a Portier settings file.');
 			imported = await api.post('/import/settings', file);
+			refreshTemplates();
 			const wanted = file.browser?.look;
 			const theme = themes.find((t) => t.id === wanted?.theme)?.id;
 			const mode = modes.find((m) => m.id === wanted?.mode)?.id;
@@ -468,7 +479,8 @@
 	}
 
 	// ---- Templates ----
-	let templates = $state<MailTemplate[]>([]);
+	const templates = templateLibrary();
+	let deletingTemplate = $state<number | null>(null);
 	/** The template being edited: its id, 0 for a new one, or null when the form is closed. */
 	let templateId = $state<number | null>(null);
 	let templateName = $state('');
@@ -476,13 +488,10 @@
 	let templateError = $state('');
 	let templateBusy = $state(false);
 
-	$effect(() => {
-		api.get<MailTemplate[]>('/templates')
-			.then((list) => (templates = list))
-			.catch(() => {});
-	});
 
 	function editTemplate(template: MailTemplate | null) {
+		deletingTemplate = null;
+		tick().then(() => document.querySelector<HTMLInputElement>('#templates .template input')?.focus());
 		templateId = template?.id ?? 0;
 		templateName = template?.name ?? '';
 		templateBody = template?.body_html ?? '';
@@ -497,7 +506,7 @@
 			const body = { name: templateName, body_html: templateBody };
 			if (templateId) await api.put(`/templates/${templateId}`, body);
 			else await api.post('/templates', body);
-			templates = await api.get<MailTemplate[]>('/templates');
+			refreshTemplates();
 			templateId = null;
 		} catch (e) {
 			templateError = (e as Error).message;
@@ -510,7 +519,8 @@
 		templateError = '';
 		try {
 			await api.delete(`/templates/${template.id}`);
-			templates = templates.filter((t) => t.id !== template.id);
+			deletingTemplate = null;
+			refreshTemplates();
 			if (templateId === template.id) templateId = null;
 		} catch (e) {
 			templateError = (e as Error).message;
@@ -740,6 +750,7 @@
 						class:none={searching && found === 0}
 						onclick={() => (settingsQuery = '')}
 					>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[item.id]} /></svg>
 						<span class="name">{item.name}</span>
 						<span class="hint">{item.hint}</span>
 						{#if searching && found}<span class="found">{found}</span>{/if}
@@ -1181,34 +1192,53 @@
 
 <section id="templates" hidden={!shown('templates')}>
 	{#if searching}<p class="from">{aspectOf('templates')?.name}</p>{/if}
-	<h2>Templates</h2>
-	<p class="muted">
-		Text for mail you write again and again. When writing a mail, a new one or a reply, choose Template and pick
-		one: its text is put where the cursor is. {placeholders.join(', ').replace(/, ([^,]*)$/, ' and $1')} are filled in
-		with the first recipient's name and today's date.
-	</p>
-	{#if templates.length}
-		<ul class="groups">
-			{#each templates as template (template.id)}
+	<div class="template-head">
+		<h2>Mail templates</h2>
+		{#if templateId === null}<button class="btn primary" onclick={() => editTemplate(null)}>New template</button>{/if}
+	</div>
+	<p class="muted">In a message, type the first word of a template name and press Space or Enter. The first match expands automatically. Use a unique word, like <strong>followup</strong>, to avoid accidental matches.</p>
+	{#if templates.error}
+		<p class="error" role="alert">{templates.error} <button class="btn small" onclick={refreshTemplates}>Retry</button></p>
+	{:else if templates.loading}
+		<p aria-busy="true">Loading templates…</p>
+	{:else if templates.items.length}
+		<ul class="groups saved-templates">
+			{#each templates.items as template (template.id)}
+				{@const word = triggerWord(template.name)}
 				<li>
 					<div>
 						<strong>{template.name}</strong>
 						<span class="muted">{preview(template.body_html)}</span>
+						{#if templates.triggers.get(word)?.id === template.id}
+							<span class="trigger">Type <kbd>{word}</kbd> + Space</span>
+						{:else}
+							<span class="muted">Manual only · shared first word</span>
+						{/if}
 					</div>
-					<button class="btn small" onclick={() => editTemplate(template)}>Edit</button>
-					<button class="btn small danger" onclick={() => deleteTemplate(template)}>Delete</button>
+					{#if deletingTemplate === template.id}
+						<button class="btn small danger" onclick={() => deleteTemplate(template)}>Confirm delete</button>
+						<button class="btn small" onclick={() => (deletingTemplate = null)}>Keep</button>
+					{:else}
+						<button class="btn small" onclick={() => editTemplate(template)}>Edit</button>
+						<button class="btn small quiet danger" onclick={() => (deletingTemplate = template.id)}>Delete</button>
+					{/if}
 				</li>
 			{/each}
 		</ul>
+	{:else if templateId === null}
+		<p class="template-empty">No templates yet. Create one to reuse a formatted message.</p>
 	{/if}
-	{#if templateId === null}
-		<p><button class="btn" onclick={() => editTemplate(null)}>New template</button></p>
-	{:else}
+	{#if templateId !== null}
 		<form class="group template" onsubmit={saveTemplate}>
 			<label class="field">
 				Name
 				<input bind:value={templateName} maxlength="40" placeholder="e.g. Thanks for applying" autocomplete="off" />
 			</label>
+			{#if templateName.trim()}
+				{@const word = triggerWord(templateName)}
+				<span class="trigger">First word: <kbd>{word}</kbd></span>
+			{/if}
+			<p class="muted">Use {placeholders.join(', ')} for the first recipient’s name and today’s date.</p>
 			<div class="field">
 				Text
 				{#key templateId}
@@ -1444,8 +1474,8 @@
 	}
 	.settings {
 		display: grid;
-		grid-template-columns: 15.5rem minmax(0, var(--column));
-		column-gap: 2.5rem;
+		grid-template-columns: minmax(13rem, 24%) minmax(0, 1fr);
+		column-gap: 1.5rem;
 		align-items: start;
 	}
 	.settings > .page-head {
@@ -1454,6 +1484,8 @@
 	.aspects {
 		position: sticky;
 		top: calc(var(--top, 57px) + 1rem);
+		max-height: calc(100dvh - var(--top, 57px) - 2rem);
+		overflow-y: auto;
 	}
 	.aspects ul {
 		list-style: none;
@@ -1464,21 +1496,32 @@
 	}
 	.aspects a {
 		display: grid;
-		grid-template-columns: 1fr auto;
+		grid-template-columns: auto minmax(0, 1fr) auto;
 		align-items: center;
 		column-gap: 0.5rem;
 		padding: 0.55rem 0.8rem 0.6rem;
-		border-left: 3px solid transparent;
-		border-radius: 0 10px 10px 0;
+		border-radius: var(--control-radius);
 		text-decoration: none;
 		color: var(--ink);
 	}
+	.aspects a svg {
+		width: 1.15rem;
+		height: 1.15rem;
+		align-self: start;
+		grid-row: 1 / span 2;
+		stroke: currentColor;
+		fill: none;
+		stroke-width: 1.7;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.aspects a:focus-visible { outline-offset: -2px; }
 	.aspects a:hover {
 		background: var(--surface);
 	}
 	.aspects a[aria-current='page'] {
-		border-left-color: var(--important);
-		background: var(--surface);
+		color: var(--important);
+		background: var(--highlight);
 	}
 	.aspects a[aria-current='page'] .name {
 		color: var(--important);
@@ -1487,22 +1530,20 @@
 		font-weight: 700;
 	}
 	.aspects .hint {
-		grid-column: 1;
-		font-size: 0.85rem;
+		grid-column: 2;
+		font-size: var(--small);
 		color: var(--ink-soft);
 	}
 	/* While searching: the aspects with nothing found step back, the others say how much. */
-	.aspects a.none {
-		opacity: 0.45;
-	}
+	.aspects a.none { color: var(--ink-soft); }
 	.aspects .found {
-		grid-column: 2;
+		grid-column: 3;
 		grid-row: 1 / span 2;
 		min-width: 1.5rem;
 		padding: 0 0.4rem;
 		border-radius: 999px;
 		background: var(--important);
-		color: var(--surface);
+		color: var(--on-accent);
 		font-size: 0.8rem;
 		font-weight: 700;
 		text-align: center;
@@ -1513,7 +1554,7 @@
 		gap: 0.5rem;
 		padding: 0 0.85rem;
 		border: 1px solid var(--line);
-		border-radius: 999px;
+		border-radius: var(--control-radius);
 		background: var(--surface);
 	}
 	.find:focus-within {
@@ -1545,7 +1586,7 @@
 	}
 	.panes {
 		min-width: 0;
-		padding-top: 0.4rem;
+		container: settings / inline-size;
 	}
 	.back {
 		display: none;
@@ -1580,7 +1621,12 @@
 		color: var(--important);
 	}
 	section {
-		margin-bottom: 3rem;
+		padding: clamp(0.9rem, 3cqi, 1.5rem);
+		margin-bottom: 1.1rem;
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		background: var(--surface);
+		overflow-wrap: anywhere;
 		/* Links to a section must not park its heading under the fixed top bar. */
 		scroll-margin-top: 5rem;
 	}
@@ -1595,6 +1641,8 @@
 		}
 		.aspects {
 			position: static;
+			max-height: none;
+			overflow: visible;
 		}
 		.aspects a {
 			min-height: 3.4rem;
@@ -1655,7 +1703,7 @@
 	}
 	.themes {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(8.25rem, 100%), 1fr));
 		gap: 0.75rem;
 	}
 	/* A swatch card carries its theme's tokens itself (data-theme on the label), so the colours
@@ -1755,16 +1803,15 @@
 	}
 	.grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
 		gap: 0.9rem;
 	}
 	.grid.server {
-		grid-template-columns: 2fr 5rem 8rem 2fr;
+		grid-template-columns: minmax(0, 2fr) 5rem 8rem minmax(0, 2fr);
 	}
-	@media (max-width: 40rem) {
-		.grid.server {
-			grid-template-columns: 1fr 1fr;
-		}
+	@container settings (max-width: 40rem) {
+		.grid.server { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		.account { padding: 0.8rem; }
 	}
 	#portable h3 {
 		margin: 1.4rem 0 0.3rem;
@@ -1833,8 +1880,20 @@
 		max-width: 34rem;
 		margin-top: 0.75rem;
 	}
-	.template {
-		max-width: 40rem;
+	.template-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; }
+	.template-empty { padding: 1.25rem; border-radius: var(--radius); background: var(--paper); }
+	.template { max-width: 100%; grid-template-columns: minmax(0, 1fr); }
+	.template p { margin: 0; }
+	.saved-templates li { padding-block: 0.85rem; }
+	.saved-templates li div { gap: 0.25rem; grid-template-columns: minmax(0, 1fr); }
+	.trigger { font-size: var(--small); color: var(--important); }
+	kbd { display: inline; font: 650 var(--small) var(--body); padding: 0.1rem 0.3rem; background: var(--highlight); border-radius: 4px; }
+	@container settings (max-width: 30rem) {
+		.grid.server, .daily, .ai { grid-template-columns: minmax(0, 1fr); }
+		.groups li, .age { flex-wrap: wrap; }
+		.groups li div { flex-basis: 100%; }
+		.grow, .inline .field { min-width: min(12rem, 100%); }
+		.find input { font-size: 1rem; }
 	}
 	.template .text {
 		padding: 0 0.75rem;
@@ -1933,12 +1992,13 @@
 	}
 	.swipe-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
 		gap: 1rem;
 		margin-top: 0.75rem;
 	}
 	fieldset {
 		margin: 0;
+		min-width: 0;
 		padding: 0.6rem 1rem 0.9rem;
 		border: 1px solid var(--line);
 		border-radius: var(--radius);

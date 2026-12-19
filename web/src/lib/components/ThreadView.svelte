@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, type Category, type ConversationSummary, type Thread } from '#lib/api.ts';
-	import { app, categoryNames, classify, forwardToSaved, notify, refreshCounts, startDraft } from '#lib/app.svelte.ts';
+	import { app, categoryNames, classify, createDraft, forwardToSaved, notify, refreshCounts, startDraft } from '#lib/app.svelte.ts';
 	import ClassifyButtons from './ClassifyButtons.svelte';
 	import MessageCard from './MessageCard.svelte';
 	import SenderPicture from './SenderPicture.svelte';
@@ -11,6 +11,7 @@
 	import { afterRemoving, listPath, neighbour, placeIn } from '#lib/reading.ts';
 	import { rememberSearch, resultPath, runSearch, search } from '#lib/search.svelte.ts';
 	import { mailAction } from '#lib/swipe.ts';
+	import { commands, type Command } from '#lib/commands.svelte.ts';
 
 	let thread = $state<Thread | null>(null);
 	let error = $state('');
@@ -249,8 +250,32 @@
 		}
 	}
 
+	let replyId = $state<number | null>(null);
+	let starting = $state(false);
+	let replyArea = $state<HTMLDivElement>();
+	let composer: Promise<typeof import('./Composer.svelte')> | undefined = $state.raw();
+
 	async function draft(kind: string) {
-		if (last) goto(await startDraft(kind, last.id));
+		more = false;
+		if (!last || starting) return;
+		// Keep the existing draft when the reader is resized or the shortcut is pressed again.
+		if (kind === 'reply' && replyId !== null) {
+			replyArea?.scrollIntoView({ block: 'nearest' });
+			replyArea?.querySelector<HTMLElement>('[contenteditable]')?.focus();
+			return;
+		}
+		starting = true;
+		try {
+			if (kind === 'reply' && !matchMedia('(max-width: 44rem)').matches) {
+				replyId = await createDraft(kind, last.id);
+				composer = import('./Composer.svelte');
+				refreshCounts().catch(() => {});
+			} else goto(await startDraft(kind, last.id));
+		} catch (e) {
+			notify((e as Error).message);
+		} finally {
+			starting = false;
+		}
 	}
 
 	/** Only received mail has a read state. */
@@ -275,6 +300,15 @@
 	// ---- On a phone: a bar of the main actions at the bottom, the others in a sheet above it ----
 	/** The sheet with every action is open. */
 	let more = $state(false);
+	let tools = $state<HTMLDivElement>();
+	let moreButton = $state<HTMLButtonElement>();
+	let phoneMore = $state<HTMLButtonElement>();
+
+	function dismiss(event: Event) {
+		if (!more) return;
+		const target = event.target as Node;
+		if (!tools?.contains(target) && !phoneMore?.contains(target)) more = false;
+	}
 	let mailbarHeight = $state(0);
 	$effect(() => {
 		// Another conversation: the sheet belonged to the one before.
@@ -365,10 +399,40 @@
 		}
 	}
 
+	// Commands use the same action handlers and eligibility as the reader toolbar.
+	$effect(() => {
+		if (!thread || error || trashing) return;
+		const items: Command[] = [];
+		const add = (label: string, key: string, run: () => void) => items.push({ group: 'Conversation', label, key, run });
+		add('Reply', 'R', () => draft('reply'));
+		if (last && last.to.length + last.cc.length > 1) add('Reply all', 'Shift R', () => draft('reply_all'));
+		add('Forward', 'F', () => draft('forward'));
+		if (thread.can_archive) {
+			add('Archive conversation', 'A', archive);
+			add(thread.important ? 'Move to Home' : 'Move to Important', 'I', toggleImportant);
+			if (thread.snoozed_until) add('Return to Home now', '', undelay);
+			else for (const days of [1, 2, 3, 7]) add('Delay ' + days + (days === 1 ? ' day' : ' days'), 'Z ' + days, () => delay(days));
+		}
+		if (hasReceived) add('Mark as unseen', 'U', markUnread);
+		if (noteDraft === null) add(thread.note ? 'Edit note' : 'Add note', 'T', editNote);
+		if (thread.sender) add('All mail from this sender', '', allFromSender);
+		if (thread.can_restore) add('Restore to Home', '', untrash);
+		if (thread.can_trash) add('Move conversation to Trash', 'D', trash);
+		commands.reader = items;
+		return () => { commands.reader = []; };
+	});
+
 	function onkeydown(event: KeyboardEvent) {
-		const typing = (event.target as HTMLElement).closest('input, textarea, [contenteditable="true"]');
+		const typing = (event.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"], .composer');
 		if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
-		if (document.querySelector('dialog[open]')) return;
+		if (document.querySelector('dialog[open], :popover-open')) return;
+		if (event.key === 'Escape' && more) {
+			more = false;
+			if (moreButton?.offsetParent) moreButton.focus();
+			else phoneMore?.focus();
+			return;
+		}
+		if (more) return;
 		if (event.key === 'r') draft('reply');
 		else if (event.key === 'R') draft('reply_all');
 		else if (event.key === 'f') draft('forward');
@@ -395,7 +459,7 @@
 	}
 </script>
 
-<svelte:window {onkeydown} ontouchstart={touchstart} ontouchmove={touchmove} ontouchend={touchend} ontouchcancel={touchend} />
+<svelte:window {onkeydown} onpointerdown={dismiss} onfocusin={dismiss} ontouchstart={touchstart} ontouchmove={touchmove} ontouchend={touchend} ontouchcancel={touchend} />
 
 {#if error}
 	<p class="empty"><strong>This conversation cannot be shown</strong>{error}</p>
@@ -433,12 +497,6 @@
 				{:else}
 					<span class="tag">Not screened yet</span>
 				{/if}
-				<button class="btn small quiet wide-only" onclick={() => (changing = !changing)}>
-					{thread.sender.category ? 'Change' : 'Decide'}
-				</button>
-				<button class="btn small quiet wide-only" aria-expanded={choosingPicture} onclick={() => (choosingPicture = !choosingPicture)}>
-					Picture
-				</button>
 			</p>
 			{#if choosingPicture}
 				<SenderPicture
@@ -479,74 +537,62 @@
 				<button class="btn small quiet" onclick={editNote}>Edit note <span class="key">(t)</span></button>
 			</div>
 		{/if}
-		<div class="tools" class:more>
-			<button class="btn primary" onclick={() => draft('reply')}>Reply <span class="key">(r)</span></button>
-			{#if last && last.to.length + last.cc.length > 1}
-				<button class="btn" onclick={() => draft('reply_all')}>Reply all <span class="key">(Shift r)</span></button>
-			{/if}
-			<button class="btn" onclick={() => draft('forward')}>Forward <span class="key">(f)</span></button>
-			{#if last && app.forwardHomeTo}
-				<button class="btn" onclick={() => forwardToSaved(last.id)} title="Forward the newest mail to {app.forwardHomeTo} at once">
-					Forward to {app.forwardHomeTo} <span class="key">(Shift f)</span>
-				</button>
-			{/if}
-			<span class="divider" aria-hidden="true"></span>
-			{#if thread.sender}
-				<button class="btn small phone" onclick={() => ((changing = !changing), (more = false))}>
-					{thread.sender.category ? 'Change where their mail goes' : 'Decide where their mail goes'}
-				</button>
-				<button class="btn small phone" onclick={() => ((choosingPicture = !choosingPicture), (more = false))}>
-					Sender picture
-				</button>
-				<button class="btn small phone" onclick={allFromSender}>All mail from this sender</button>
-				<span class="divider phone" aria-hidden="true"></span>
-			{/if}
+		<div class="tools" class:more bind:this={tools}>
+			<button class="btn primary" title="Reply (r)" disabled={starting} onclick={() => draft('reply')}>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l-6 6 6 6M4 12h11a5 5 0 0 1 5 5" /></svg>Reply
+			</button>
 			{#if thread.can_archive}
-				<button class="btn small" onclick={archive} disabled={trashing}>Archive <span class="key">(a)</span></button>
+				<button class="btn small quiet" onclick={archive} disabled={trashing} title="Archive (a)">Archive</button>
 				{#if thread.snoozed_until}
-					<button class="btn small" onclick={undelay} disabled={trashing}>Back to Home now</button>
+					<button class="btn small quiet" onclick={undelay} disabled={trashing}>Back to Home now</button>
 				{:else}
 					<DelayMenu bind:this={delayMenu} onpick={delay} disabled={trashing} key="z" />
 				{/if}
-				<button class="btn small" onclick={toggleImportant} disabled={trashing}>
-					{thread.important ? 'Move to Home' : 'Move to Important'} <span class="key">(i)</span>
+				<button class="btn small quiet" onclick={toggleImportant} disabled={trashing} title="Toggle important (i)">
+					{thread.important ? 'Move to Home' : 'Important'}
 				</button>
 			{/if}
-			{#if hasReceived}
-				<button class="btn small" onclick={markUnread} disabled={trashing}>
-					Mark as unseen <span class="key">(u)</span>
-				</button>
-			{/if}
-			{#if !thread.note && noteDraft === null}
-				<button class="btn small" onclick={editNote}>Add note <span class="key">(t)</span></button>
-			{/if}
-			<a
-				class="btn small"
-				href={thread.messages.length === 1
-					? `/api/export/mail?message=${thread.messages[0].id}`
-					: `/api/export/mail?threads=${thread.id}`}
-				download
-				title={thread.messages.length === 1
-					? 'Download this mail as an .eml file'
-					: 'Download this conversation as an mbox file'}
-			>
-				Save as file
-			</a>
 			{#if thread.can_restore}
-				<button class="btn small" onclick={untrash} disabled={trashing} title="Take it out of the Trash">
-					Move back to Home
-				</button>
+				<button class="btn small quiet" onclick={untrash} disabled={trashing}>Move back to Home</button>
 			{/if}
 			{#if thread.can_trash}
-				<button class="btn small danger" onclick={trash} disabled={trashing}>
-					Move to Trash <span class="key">(d)</span>
-				</button>
+				<button class="btn small quiet danger" onclick={trash} disabled={trashing} title="Move to Trash (d)">Trash</button>
+			{/if}
+			<button class="btn small quiet wide-only" bind:this={moreButton} aria-expanded={more} onclick={() => (more = !more)}>
+				More <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+			</button>
+			{#if more}
+				<div class="secondary" role="group" aria-label="More actions">
+					{#if last && last.to.length + last.cc.length > 1}
+						<button class="btn" onclick={() => draft('reply_all')}>Reply all <span class="key">Shift R</span></button>
+					{/if}
+					<button class="btn" onclick={() => draft('forward')}>Forward <span class="key">F</span></button>
+					{#if last && app.forwardHomeTo}
+						<button class="btn" onclick={() => { more = false; forwardToSaved(last!.id); }}>Forward to {app.forwardHomeTo}</button>
+					{/if}
+					{#if hasReceived}
+						<button class="btn" onclick={markUnread} disabled={trashing}>Mark as unseen <span class="key">U</span></button>
+					{/if}
+					{#if !thread.note && noteDraft === null}
+						<button class="btn" onclick={() => { more = false; editNote(); }}>Add note <span class="key">T</span></button>
+					{/if}
+					<a class="btn" href={thread.messages.length === 1
+						? `/api/export/mail?message=${thread.messages[0].id}`
+						: `/api/export/mail?threads=${thread.id}`} download onclick={() => (more = false)}>Save as file</a>
+					{#if thread.sender}
+						<button class="btn" onclick={() => { changing = !changing; more = false; }}>
+							{thread.sender.category ? 'Change where their mail goes' : 'Decide where their mail goes'}
+						</button>
+						<button class="btn" onclick={() => { choosingPicture = !choosingPicture; more = false; }}>Sender picture</button>
+						<button class="btn" onclick={allFromSender}>All mail from this sender</button>
+					{/if}
+					{#if embedded}<a class="btn" href="/thread/{thread.id}">Open full page</a>{/if}
+				</div>
 			{/if}
 			{#if embedded}
-				<a class="btn small quiet" href="/thread/{thread.id}" title="Show this conversation on a page of its own">
-					Open full page
-				</a>
-				<button class="btn small quiet" onclick={closePane}>Close</button>
+				<button class="btn small quiet close" onclick={closePane} aria-label="Close conversation" title="Close conversation">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6" /></svg>
+				</button>
 			{/if}
 		</div>
 		{#if !embedded}
@@ -579,7 +625,7 @@
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7 4 12l6 5M4 12h10a6 6 0 0 1 6 6" /></svg>
 					<span>Reply</span>
 				</button>
-				<button onclick={() => (more = !more)} aria-expanded={more}>
+				<button bind:this={phoneMore} onclick={() => (more = !more)} aria-expanded={more}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
 					<span>More</span>
 				</button>
@@ -606,9 +652,22 @@
 		<MessageCard
 			{message}
 			open={index === thread.messages.length - 1 || unreadAtOpen.has(message.id) || message.id === hitMessage}
-			actions={thread.messages.length > 1}
+			actions={index < thread.messages.length - 1}
 		/>
 	{/each}
+	{#if replyId !== null && composer}
+		<div bind:this={replyArea}>
+			{#await composer}
+				<p aria-busy="true">Opening reply…</p>
+			{:then { default: Composer }}
+				<Composer id={String(replyId)} onclose={() => (replyId = null)} />
+			{:catch}
+				<a href="/compose/{replyId}">Open reply in the composer</a>
+			{/await}
+		</div>
+	{:else}
+		<button class="quick-reply" disabled={starting} onclick={() => draft('reply')}>Reply to this conversation…</button>
+	{/if}
 
 {/if}
 
@@ -659,7 +718,7 @@
 		padding: 0.5rem 0.6rem;
 		background: var(--surface);
 		border: 1px solid var(--line);
-		border-radius: 999px;
+		border-radius: var(--radius);
 	}
 	/* A phone has these in its bar at the bottom. */
 	@media (max-width: 44rem) {
@@ -683,17 +742,59 @@
 		margin-bottom: 0.6rem;
 	}
 	.tools {
-		margin: 0.9rem 0 0;
+		position: relative;
+		margin: 0.5rem 0 0;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem;
+		gap: 0.2rem;
 	}
-	.mailbar {
-		display: none;
+	.tools svg {
+		width: 1rem;
+		height: 1rem;
+		stroke: currentColor;
+		fill: none;
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
-	.phone {
-		display: none;
+	.close { margin-left: auto; }
+	.mailbar, .scrim { display: none; }
+	.quick-reply {
+		width: 100%;
+		padding: 0.85rem 1rem;
+		color: var(--ink-soft);
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		text-align: left;
+		cursor: pointer;
+	}
+	.quick-reply:hover { border-color: var(--important); }
+	@media (min-width: 44.01rem) {
+		.secondary {
+			position: absolute;
+			top: calc(100% + 0.35rem);
+			right: 0;
+			width: min(100%, 18rem);
+			max-height: 52dvh;
+			overflow-y: auto;
+			background: var(--surface);
+			box-shadow: var(--shadow);
+			border: 1px solid var(--line);
+			border-radius: var(--radius);
+			z-index: var(--z-dropdown);
+			padding: 0.35rem;
+		}
+		.secondary .btn {
+			width: 100%;
+			text-align: left;
+			justify-content: space-between;
+			border: 0;
+			font-weight: 500;
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
 	}
 	/* A phone: a smaller subject, and the sender as one quiet line with their tag. Changing where
 	   their mail goes, their picture and all their mail are in the sheet behind More. */
@@ -707,15 +808,8 @@
 			color: var(--ink-soft);
 			font-size: 0.92rem;
 		}
-		.sender .wide-only {
-			display: none;
-		}
-		.tools.more .phone {
-			display: inline-flex;
-		}
-		.tools.more .divider.phone {
-			display: block;
-		}
+		.tools.more .wide-only, .quick-reply { display: none; }
+		.secondary { display: contents; }
 	}
 	/* A phone: the actions would fill the screen above the mail. The main ones sit in a bar at the
 	   bottom, within reach of the thumb; "More" brings up all of them as a sheet above it. */
@@ -733,7 +827,7 @@
 			padding: 1rem 1rem 1.1rem;
 			border-radius: 18px 18px 0 0;
 			background: var(--surface);
-			box-shadow: 0 -18px 40px -18px color-mix(in srgb, var(--ink) 55%, transparent);
+			box-shadow: var(--shadow);
 		}
 		/* The sheet is a plain list of actions, one per line, like the phone's own action sheets. */
 		.tools.more {
@@ -769,18 +863,13 @@
 		.tools.more :global(.btn.danger) {
 			color: var(--junk);
 		}
-		.tools.more .divider {
-			flex: none;
-			width: auto;
-			height: 1px;
-			margin: 0.3rem 0.9rem;
-		}
 		.scrim {
+			display: block;
 			position: fixed;
 			inset: 0;
 			z-index: var(--z-scrim);
 			border: 0;
-			background: color-mix(in srgb, var(--ink) 25%, transparent);
+			background: var(--scrim);
 		}
 		.mailbar {
 			position: fixed;
@@ -823,12 +912,6 @@
 			stroke-linejoin: round;
 			stroke-linecap: round;
 		}
-	}
-	.divider {
-		width: 1px;
-		align-self: stretch;
-		margin-inline: 0.35rem;
-		background: var(--line);
 	}
 	.page-head .delayed {
 		color: var(--feed);

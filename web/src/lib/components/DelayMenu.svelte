@@ -1,120 +1,118 @@
 <script lang="ts">
 	let {
-		onpick,
-		disabled = false,
-		up = false,
-		key = ''
+		onpick, disabled = false, up = false, key = '', icon = false
 	}: {
 		onpick: (days: number) => void;
 		disabled?: boolean;
 		up?: boolean;
-		/** Keyboard shortcut that opens the menu, shown in the button. */
 		key?: string;
+		icon?: boolean;
 	} = $props();
 
-	const choices = [
-		{ days: 1, label: '1 day' },
-		{ days: 2, label: '2 days' },
-		{ days: 3, label: '3 days' },
-		{ days: 7, label: '7 days' }
-	];
+	const id = $props.id();
+	const choices = [1, 2, 3, 7];
+	let menu: HTMLDivElement;
+	let trigger: HTMLButtonElement;
 	let open = $state(false);
-	let root: HTMLSpanElement;
-	/** Where the choices go: fixed to the window, below the button or above it. */
-	let place = $state('');
 
-	$effect(() => {
-		if (!open) return;
-		const box = root.getBoundingClientRect();
-		const left = Math.max(8, Math.min(box.left, window.innerWidth - 220));
-		// Above only where the choices fit between the button and the top of the window.
-		place = up && box.top > 220
-			? `left: ${left}px; bottom: ${window.innerHeight - box.top + 6}px`
-			: `left: ${left}px; top: ${box.bottom + 6}px`;
-	});
+	// The browser's top layer escapes both the scrolling pane and transformed swipe rows.
+	function position() {
+		const box = trigger.getBoundingClientRect();
+		const room = window.innerHeight - box.bottom;
+		const above = (up || room < 230) && box.top > room;
+		menu.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - 232))}px`;
+		menu.style.top = above ? 'auto' : `${Math.max(8, box.bottom + 5)}px`;
+		menu.style.bottom = above ? `${Math.max(8, window.innerHeight - box.top + 5)}px` : 'auto';
+		menu.style.maxHeight = `${Math.max(100, (above ? box.top : room) - 12)}px`;
+	}
+
+	export function show() {
+		if (!disabled) menu.showPopover();
+	}
 
 	function pick(days: number) {
-		open = false;
+		menu.hidePopover();
 		onpick(days);
 	}
 
-	/** Opens the choices; used by the keyboard shortcut. */
-	export function show() {
-		open = true;
-		queueMicrotask(() => root.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus());
-	}
-
-	function onwindowclick(event: MouseEvent) {
-		if (open && !root.contains(event.target as Node)) open = false;
-	}
+	// A digit may arrive before the browser dispatches toggle and moves focus into the menu.
+	$effect(() => {
+		if (!open) return;
+		window.addEventListener('keydown', onkeydown, true);
+		return () => window.removeEventListener('keydown', onkeydown, true);
+	});
 
 	function onkeydown(event: KeyboardEvent) {
-		if (!open) return;
-		if (event.key === 'Escape') {
-			open = false;
-			event.stopPropagation();
-		}
-		// With the choices open, the digit of a choice picks it.
-		const choice = choices.find((c) => String(c.days) === event.key);
-		if (choice) {
+		if (event.ctrlKey || event.metaKey || event.altKey) return;
+		const days = Number(event.key);
+		if (choices.includes(days)) {
 			event.preventDefault();
 			event.stopPropagation();
-			pick(choice.days);
+			pick(days);
 		}
 	}
 </script>
 
-<svelte:window onclick={onwindowclick} />
-
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<span class="delay" bind:this={root} {onkeydown}>
-	<button class="btn small" {disabled} aria-haspopup="menu" aria-expanded={open} onclick={() => (open = !open)}>
-		Delay
-		{#if key}<span class="key">({key})</span>{/if}
+<div class="delay">
+	<button class="btn small" class:icon bind:this={trigger} {disabled} popovertarget={id}
+		title={key ? `Delay (${key})` : 'Delay'} aria-label="Delay" aria-expanded={open}>
+		{#if icon}
+			<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2" /></svg>
+		{:else}Delay{/if}
 	</button>
-	{#if open}
-		<span class="choices" style={place} role="menu" aria-label="Return to Home, unseen, at 7:00 in">
-			<span class="hint">Back in Home, unseen, at 7:00 in</span>
-			{#each choices as choice}
-				<button role="menuitem" onclick={() => pick(choice.days)}>{choice.label}</button>
+	<div {id} popover="auto" role="group" aria-label="Return to Home, unseen, at 7:00 in" bind:this={menu}
+		onbeforetoggle={(event) => {
+			open = event.newState === 'open';
+			if (open) position();
+		}}
+		ontoggle={() => { if (open) menu.querySelector('button')?.focus(); }}>
+		{#if open}
+			<span>Back in Home, unseen, at 7:00 in</span>
+			{#each choices as days}
+				<button onclick={() => pick(days)}>{days} {days === 1 ? 'day' : 'days'}</button>
 			{/each}
-		</span>
-	{/if}
-</span>
+		{/if}
+	</div>
+</div>
 
 <style>
-	.delay {
-		position: relative;
-		display: inline-block;
+	.delay { display: inline-flex; }
+	.icon {
+		justify-content: center;
+		width: 1.9rem;
+		height: 1.9rem;
+		padding: 0;
+		color: var(--ink-soft);
+		border: 0;
 	}
-	.choices {
-		position: fixed;
-		z-index: var(--z-popover);
-		display: grid;
-		min-width: 13rem;
+	svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.8; }
+	[popover] {
+		inset: auto;
+		margin: 0;
+		width: 14rem;
 		padding: 0.35rem;
 		border: 1px solid var(--line);
-		border-radius: 12px;
+		border-radius: var(--radius);
 		background: var(--surface);
 		color: var(--ink);
-		box-shadow: 0 18px 40px -18px color-mix(in srgb, var(--ink) 60%, transparent);
+		box-shadow: var(--shadow);
 	}
-	.hint {
+	[popover] span {
+		display: block;
 		padding: 0.3rem 0.6rem 0.4rem;
-		font-size: 0.8rem;
+		font-size: var(--small);
 		color: var(--ink-soft);
 	}
-	.choices button {
-		padding: 0.4rem 0.6rem;
+	[popover] button {
+		display: block;
+		width: 100%;
+		padding: 0.5rem 0.6rem;
 		border: 0;
-		border-radius: 8px;
+		border-radius: var(--control-radius);
 		background: none;
 		text-align: left;
 		font-weight: 600;
 		cursor: pointer;
 	}
-	.choices button:hover,
-	.choices button:focus-visible {
-		background: var(--paper);
-	}
+	[popover] button:hover, [popover] button:focus-visible { background: var(--paper); }
 </style>

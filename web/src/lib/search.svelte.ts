@@ -39,9 +39,18 @@ export function rememberSearch() {
 }
 
 let latest = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+/** Editing the field also invalidates outstanding responses during the debounce interval. */
+export function scheduleSearch() {
+	latest++;
+	clearTimeout(timer);
+	timer = setTimeout(runSearch, 250);
+}
 
 /** Runs the query in the field. An answer that arrives after a newer query was sent is dropped. */
 export async function runSearch() {
+	clearTimeout(timer);
 	const mine = ++latest;
 	const asked = search.query;
 	if (!asked.trim()) {

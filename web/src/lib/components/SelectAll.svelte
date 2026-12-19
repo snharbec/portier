@@ -55,10 +55,18 @@
 		gap: 0.1rem 0.5rem;
 	}
 	.select-all {
-		height: 2.25rem;
+		flex-wrap: wrap;
+		min-height: 2.25rem;
 		/* Lines the checkbox up with the row checkboxes inside the list's border. */
 		margin: 0 0 0.35rem 1px;
-		font-size: 0.9rem;
+		font-size: var(--small);
+	}
+	label { flex-wrap: wrap; }
+	.start {
+		background: transparent;
+		border-color: transparent;
+		color: var(--important);
+		padding-inline: 0.3rem;
 	}
 	label {
 		font-weight: 600;
@@ -74,7 +82,6 @@
 			display: flex;
 			justify-content: space-between;
 			width: 100%;
-			height: 2rem;
 			margin: 0 0 0.2rem;
 			font-size: 0.85rem;
 		}

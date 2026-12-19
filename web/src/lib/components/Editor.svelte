@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Editor } from '@tiptap/core';
+	import { closeHistory } from '@tiptap/pm/history';
 	import Placeholder from '@tiptap/extension-placeholder';
 	import StarterKit from '@tiptap/starter-kit';
 	import { onMount } from 'svelte';
@@ -7,12 +8,15 @@
 	let {
 		value = $bindable(''),
 		onchange,
+		onword,
 		autofocus = false,
 		placeholder = 'Write your message',
 		label = 'Message'
 	}: {
 		value?: string;
 		onchange?: () => void;
+		/** Only mail composers handle typed words, never the template editor itself. */
+		onword?: (word: string, replace: (html: string) => boolean) => boolean;
 		/** Puts the cursor into the text as soon as the editor is there. */
 		autofocus?: boolean;
 		placeholder?: string;
@@ -25,15 +29,69 @@
 	let revision = $state(0);
 	/** The cursor was put into the text at some point: what is inserted goes where it was left. */
 	let touched = false;
+	let edited = false;
+
+	function expandWord() {
+		const instance = editor;
+		if (!instance || !onword || !edited || instance.view.composing) return false;
+		const { $from: cursor, empty } = instance.state.selection;
+		if (!empty || !cursor.parent.isTextblock || instance.isActive('code') || instance.isActive('link')) return false;
+		const offset = cursor.parentOffset;
+		const block = cursor.parent;
+		if (offset < block.content.size && !/^\s/.test(block.textBetween(offset, offset + 1, '', '\ufffc'))) return false;
+		// Names have at most 40 Unicode characters. Read one more code unit for the boundary.
+		const start = Math.max(0, offset - 81);
+		const before = block.textBetween(start, offset, '', '\ufffc');
+		const word = /\S+$/.exec(before)?.[0];
+		if (!word || (start && word.length === before.length)) return false;
+		const to = cursor.pos;
+		const from = to - word.length;
+		return onword(word, (html) => {
+			if (instance.isDestroyed) return false;
+			const { doc, selection } = instance.state;
+			// Looking up the recipient may take time. Never overwrite an edited trigger,
+			// later typing, or a selection the writer has moved elsewhere.
+			if (to > doc.content.size || doc.textBetween(from, to, '\n', '\ufffc') !== word) return false;
+			const end = doc.resolve(to);
+			const whole = end.parent.type.name === 'paragraph' && end.parent.content.size === word.length && end.parentOffset === word.length;
+			const range = whole ? { from: end.before(), to: end.after() } : { from, to };
+			// One undo restores just the typed trigger, not the previous sentence.
+			instance.view.dispatch(closeHistory(instance.state.tr));
+			const atTrigger = selection.empty && selection.from === to;
+			// Leave subsequent typing outside the last paragraph's formatting. If the
+			// writer has already kept typing, ProseMirror preserves that suffix instead.
+			const content = atTrigger && end.parentOffset === end.parent.content.size ? html + '<p></p>' : html;
+			const inserted = instance.commands.insertContentAt(range, content, { updateSelection: atTrigger });
+			instance.view.dispatch(closeHistory(instance.state.tr));
+			return inserted;
+		});
+	}
 
 	onMount(() => {
 		editor = new Editor({
 			element,
 			extensions: [StarterKit, Placeholder.configure({ placeholder })],
 			content: value,
-			editorProps: { attributes: { 'aria-label': label, 'aria-multiline': 'true', role: 'textbox' } },
+			editorProps: {
+				attributes: { 'aria-label': label, 'aria-multiline': 'true', role: 'textbox' },
+				handleKeyDown: (_, event) => {
+					if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+					return (event.key === ' ' || event.key === 'Enter') && expandWord();
+				},
+				// Virtual keyboards can commit spaces/paragraphs without a matching keydown.
+				handleDOMEvents: {
+					beforeinput: (_, event) => {
+						if (event.isComposing || !event.cancelable) return false;
+						const space = event.inputType === 'insertText' && event.data === ' ';
+						if (!(space || event.inputType === 'insertParagraph') || !expandWord()) return false;
+						event.preventDefault();
+						return true;
+					}
+				}
+			},
 			autofocus: autofocus ? 'end' : false,
 			onUpdate: ({ editor }) => {
+				edited = true;
 				value = editor.isEmpty ? '' : editor.getHTML();
 				onchange?.();
 			},
@@ -120,11 +178,15 @@
 		color: var(--ink);
 	}
 	.editor :global(.tiptap) {
-		min-height: 14rem;
-		padding: 1rem 0;
+		min-height: var(--editor-height, 14rem);
+		padding: 1rem 0.7rem;
 		outline: none;
 		font-size: 1.05rem;
 	}
+	.editor :global(.tiptap:focus-visible) {
+		box-shadow: inset 3px 0 var(--important);
+	}
+	.editor :global(.tiptap a) { color: var(--important); }
 	.editor :global(.tiptap p) {
 		margin: 0 0 0.75rem;
 	}
