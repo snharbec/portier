@@ -371,7 +371,11 @@ In a mail list, the person icon at the end of a row shows all mail from that row
 `from:` search you can refine or save.
 
 Each result names the list it is found in (Home, Important, Delayed, Nice to know, Screener,
-Archive, Sent, Junk).
+Archive, Sent).
+
+Trash and Junk are not searched: neither mail in those folders nor received mail from a sender
+marked as junk. Mail from such a sender that you archived is in the Archive, and is found there.
+Saved searches count their unread mail the same way.
 
 A search can be saved under a name with "Save this search" on the results page. Saved searches
 are listed in the side bar with the number of unread mails they currently find, and are run afresh

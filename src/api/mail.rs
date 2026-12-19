@@ -1046,8 +1046,14 @@ pub(crate) fn search_sql(
     if query.noted {
         sql.push(" AND t.note != ''");
     }
-    // What is in the Trash is not searched.
+    // What is in the Trash is not searched, nor what the Junk list shows: mail in the Junk folder
+    // and received mail from a sender marked as junk, by the same rule as `place` above
+    // (archived and sent mail keep their own place and stay searchable).
     sql.push(" AND m.folder_id NOT IN (SELECT id FROM folders WHERE role IN ('trash', 'limbo'))");
+    sql.push(
+        " AND NOT (f.role != 'archive' AND m.is_outgoing = 0
+                   AND (f.role = 'junk' OR COALESCE(ts.category, '') = 'junk'))",
+    );
     if matches!(output, SearchOutput::UnreadCount) {
         sql.push(" AND m.seen = 0 AND m.is_outgoing = 0");
     }
